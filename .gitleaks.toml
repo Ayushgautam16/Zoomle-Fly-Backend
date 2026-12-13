@@ -1,0 +1,16 @@
+title = "Zoomle Fly Secret Scanning Policy"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore example placeholders and documentation placeholders"
+paths = [
+  '''^\.env\.example$''',
+  '''^docs/''',
+  '''^tests/''',
+]
+regexes = [
+  '''replace_with_.*''',
+  '''dev-only-.*-do-not-use-in-prod''',
+]

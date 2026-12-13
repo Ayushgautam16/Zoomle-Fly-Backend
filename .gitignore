@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & TypeScript outputs
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+
+# Environment & Secrets (Section 66)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+*.jks
+*.keystore
+*.mobileprovision
+firebase-adminsdk*.json
+secrets/
+
+# Logs, Backups & Temp Uploads
+logs/
+*.log
+backups/
+*.sql.gz
+*.dump
+tmp/
+uploads/
+.DS_Store
