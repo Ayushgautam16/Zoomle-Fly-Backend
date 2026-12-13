@@ -591,6 +591,945 @@ paths:
         "200":
           description: Review recorded
 
+  /auth/otp/request:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Request email or SMS verification OTP
+      responses:
+        "202":
+          description: OTP queued
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Verify email or SMS OTP code
+      responses:
+        "200":
+          $ref: "#/components/responses/AuthOk"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke all active customer sessions
+      responses:
+        "204":
+          description: All sessions revoked
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List active device sessions for current user
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /auth/password/forgot:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Initiate password recovery
+      responses:
+        "202":
+          description: Recovery initiated (enumeration-safe)
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Reset password with single-use token and revoke sessions
+      responses:
+        "200":
+          description: Password updated
+  /auth/account/delete:
+    post:
+      tags: [Auth]
+      summary: Request account deletion (grace window + anonymization)
+      responses:
+        "202":
+          description: Deletion scheduled
+  /admin/auth/login:
+    post:
+      tags: [Super Admin]
+      security: []
+      summary: Super Admin staff login (admin realm, MFA challenge)
+      responses:
+        "200":
+          description: MFA challenge or session cookie issued
+  /admin/auth/mfa/verify:
+    post:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Verify TOTP MFA challenge for admin session
+      responses:
+        "200":
+          description: Admin MFA verified
+  /advertiser/auth/register:
+    post:
+      tags: [Custom Ads & Advertiser]
+      security: []
+      summary: Register advertiser business account
+      responses:
+        "201":
+          description: Advertiser registered (pending review)
+  /advertiser/auth/login:
+    post:
+      tags: [Custom Ads & Advertiser]
+      security: []
+      summary: Advertiser portal login (advertiser cookie realm)
+      responses:
+        "200":
+          description: Advertiser session established
+
+  /users/{handle}:
+    get:
+      tags: [Users & Social]
+      summary: Lookup public/follower-scoped user profile by handle
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Profile returned (no private PII)
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+  /users/me/follow-requests:
+    get:
+      tags: [Users & Social]
+      summary: List pending follow requests for private account
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /users/me/follow-requests/{requestId}/respond:
+    post:
+      tags: [Users & Social]
+      summary: Accept or reject an incoming follow request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Follow request processed
+  /users/{userId}/followers:
+    get:
+      tags: [Users & Social]
+      summary: Cursor-paginated followers list
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /users/{userId}/following:
+    get:
+      tags: [Users & Social]
+      summary: Cursor-paginated following list
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /users/{userId}/mute:
+    post:
+      tags: [Users & Social]
+      summary: Mute user from feeds
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: User muted
+    delete:
+      tags: [Users & Social]
+      summary: Unmute user
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: User unmuted
+  /reports:
+    post:
+      tags: [Users & Social]
+      summary: Submit abuse/content/user report
+      responses:
+        "201":
+          description: Moderation report filed
+  /search:
+    get:
+      tags: [Users & Social]
+      summary: Block-filtered unified search (users, posts, videos, communities, courses, events)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, users, posts, videos, communities, courses, events]
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /feed/explore:
+    get:
+      tags: [Feed & Posts]
+      summary: Explore discovery feed
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /posts/{postId}:
+    get:
+      tags: [Feed & Posts]
+      summary: Get post detail and thread sequence
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: Post detail returned
+    patch:
+      tags: [Feed & Posts]
+      summary: Edit owned post caption or visibility
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: Post updated
+    delete:
+      tags: [Feed & Posts]
+      summary: Soft delete owned post
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "204":
+          description: Post deleted
+  /posts/{postId}/bookmark:
+    post:
+      tags: [Feed & Posts]
+      summary: Bookmark post
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: Bookmarked
+    delete:
+      tags: [Feed & Posts]
+      summary: Remove bookmark
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "204":
+          description: Bookmark removed
+  /posts/{postId}/repost:
+    post:
+      tags: [Feed & Posts]
+      summary: Repost eligible public content
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "201":
+          description: Repost created
+    delete:
+      tags: [Feed & Posts]
+      summary: Undo repost
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "204":
+          description: Repost removed
+  /posts/{postId}/comments:
+    get:
+      tags: [Feed & Posts]
+      summary: List comments for post
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+    post:
+      tags: [Feed & Posts]
+      summary: Create comment or reply
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "201":
+          description: Comment created
+  /comments/{commentId}/like:
+    post:
+      tags: [Feed & Posts]
+      summary: Like comment
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Liked
+    delete:
+      tags: [Feed & Posts]
+      summary: Unlike comment
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Unliked
+  /comments/{commentId}:
+    delete:
+      tags: [Feed & Posts]
+      summary: Delete owned comment
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Comment deleted
+
+  /stories/{storyId}/view:
+    post:
+      tags: [Stories]
+      summary: Record deduplicated story view
+      parameters:
+        - name: storyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: View recorded
+  /stories/{storyId}/views:
+    get:
+      tags: [Stories]
+      summary: Author-only list of story viewers
+      parameters:
+        - name: storyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /stories/{storyId}:
+    delete:
+      tags: [Stories]
+      summary: Delete owned story
+      parameters:
+        - name: storyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Story deleted
+
+  /videos/{videoId}:
+    get:
+      tags: [Videos & Channels]
+      summary: Fetch video details and authorized HLS playback manifest URL
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Video metadata and HLS URL
+  /videos/{videoId}/like:
+    post:
+      tags: [Videos & Channels]
+      summary: Like video or reel
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Liked
+    delete:
+      tags: [Videos & Channels]
+      summary: Unlike video or reel
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Unliked
+  /videos/watch-history:
+    get:
+      tags: [Videos & Channels]
+      summary: List authenticated user watch history
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+    delete:
+      tags: [Videos & Channels]
+      summary: Clear user watch history
+      responses:
+        "204":
+          description: History cleared
+  /channels/{channelId}:
+    get:
+      tags: [Videos & Channels]
+      summary: View channel profile and video listing
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Channel profile
+    patch:
+      tags: [Videos & Channels]
+      summary: Update owned channel metadata
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Channel updated
+  /channels/{channelId}/subscribe:
+    post:
+      tags: [Videos & Channels]
+      summary: Subscribe to channel
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Subscribed
+    delete:
+      tags: [Videos & Channels]
+      summary: Unsubscribe from channel
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Unsubscribed
+  /media/{assetId}/status:
+    get:
+      tags: [Media]
+      summary: Poll media processing/transcode status
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Media status returned
+
+  /conversations/search:
+    get:
+      tags: [Messaging]
+      summary: Search 1:1 conversations and messages belonging to current user
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /conversations/{conversationId}/read:
+    post:
+      tags: [Messaging]
+      summary: Mark 1:1 conversation messages read
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "200":
+          description: Read watermark updated
+  /conversations/{conversationId}/lock:
+    put:
+      tags: [Messaging]
+      summary: Configure conversation messaging lock preferences
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "200":
+          description: Lock preference saved
+  /messages/{messageId}:
+    delete:
+      tags: [Messaging]
+      summary: Delete owned message
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Message deleted
+
+  /notifications/read:
+    post:
+      tags: [Notifications]
+      summary: Mark notifications read
+      responses:
+        "200":
+          description: Notifications marked read
+  /notifications/push-tokens:
+    post:
+      tags: [Notifications]
+      summary: Register FCM/APNs device push token
+      responses:
+        "201":
+          description: Device token registered
+    delete:
+      tags: [Notifications]
+      summary: Unregister device push token on logout
+      responses:
+        "204":
+          description: Device token removed
+
+  /communities/{communityId}:
+    get:
+      tags: [Communities]
+      summary: Community details and feed access check
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Community details
+    patch:
+      tags: [Communities]
+      summary: Update community settings/rules (Owner/Admin scoped)
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Community updated
+  /communities/{communityId}/membership:
+    post:
+      tags: [Communities]
+      summary: Join public community or submit join request for private community
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Joined or request pending
+    delete:
+      tags: [Communities]
+      summary: Leave community
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Left community
+  /communities/{communityId}/members/{userId}/moderate:
+    post:
+      tags: [Communities]
+      summary: Approve/reject/remove member or assign scoped moderator role
+      parameters:
+        - name: communityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Member action applied
+
+  /courses/{courseId}:
+    get:
+      tags: [Learning (LMS)]
+      summary: Course detail, sections and lesson metadata
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Course syllabus returned
+  /courses/{courseId}/enroll:
+    post:
+      tags: [Learning (LMS)]
+      summary: Enroll in course (verifies Premium entitlement if premium course)
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "201":
+          description: Enrolled
+  /courses/achievements/me:
+    get:
+      tags: [Learning (LMS)]
+      summary: List current user LMS achievements
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /events/{eventId}/register-cancel:
+    delete:
+      tags: [Events]
+      summary: Cancel event registration and release atomic capacity seat
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Registration cancelled
+  /events/{eventId}/attendees:
+    get:
+      tags: [Events]
+      summary: Organizer/Admin-only attendee list (restricted PII)
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /challenges/{challengeId}:
+    get:
+      tags: [Challenges (Section 14A)]
+      summary: Fetch puzzle/task/quiz definition (answer keys stripped)
+      parameters:
+        - name: challengeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Challenge prompt returned
+  /challenges/leaderboard:
+    get:
+      tags: [Challenges (Section 14A)]
+      summary: Non-monetary challenge participation leaderboard
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /ai/dalle/conversations:
+    get:
+      tags: [Dalle AI]
+      summary: List user-owned Dalle AI conversations
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /ai/dalle/conversations/{conversationId}:
+    get:
+      tags: [Dalle AI]
+      summary: Fetch user-owned Dalle conversation messages
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "200":
+          description: Conversation history returned
+    delete:
+      tags: [Dalle AI]
+      summary: Delete user-owned Dalle conversation
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "204":
+          description: Conversation deleted
+  /ai/dalle/quota:
+    get:
+      tags: [Dalle AI]
+      summary: Get remaining daily Dalle AI prompts/tokens
+      responses:
+        "200":
+          description: Quota status returned
+
+  /payments/verify:
+    post:
+      tags: [Payments & Subscriptions]
+      summary: Trigger authoritative server-to-server payment verification
+      responses:
+        "200":
+          description: Payment verified server-side
+  /subscriptions/me:
+    get:
+      tags: [Payments & Subscriptions]
+      summary: Fetch unified server-side subscription entitlement status
+      responses:
+        "200":
+          description: Entitlement state returned
+  /subscriptions/iap/webhooks/{store}:
+    post:
+      tags: [Payments & Subscriptions]
+      security: []
+      summary: Google Play RTDN & Apple App Store Server Notifications v2 webhook
+      parameters:
+        - name: store
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google_play, apple_appstore]
+      responses:
+        "200":
+          description: Store event processed
+
+  /advertiser/campaigns/{campaignId}/submit:
+    post:
+      tags: [Custom Ads & Advertiser]
+      security:
+        - AdvertiserCookieAuth: []
+      summary: Submit draft campaign for Super Admin review
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Submitted for review
+  /advertiser/campaigns/{campaignId}/pause:
+    post:
+      tags: [Custom Ads & Advertiser]
+      security:
+        - AdvertiserCookieAuth: []
+      summary: Manually pause or resume approved custom ad campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Campaign state updated
+  /advertiser/campaigns/{campaignId}/analytics:
+    get:
+      tags: [Custom Ads & Advertiser]
+      security:
+        - AdvertiserCookieAuth: []
+      summary: Campaign impressions, clicks, and CTR analytics (owner-scoped)
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Campaign metrics returned
+  /ads/custom/serve:
+    get:
+      tags: [Custom Ads & Advertiser]
+      summary: Serve eligible custom ad matching placement, coarse geo, language & category
+      responses:
+        "200":
+          description: Eligible custom ad or null
+  /ads/custom/{campaignId}/events:
+    post:
+      tags: [Custom Ads & Advertiser]
+      summary: Record deduplicated custom ad impression or click event
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: Telemetry queued
+
+  /admin/dashboard/overview:
+    get:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Super Admin dashboard overview KPIs (separated INR and NPR totals)
+      responses:
+        "200":
+          description: Live platform KPIs
+  /admin/users:
+    get:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Search and filter user records
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /admin/users/{userId}/status:
+    patch:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Suspend or reinstate user account (audit-logged)
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: User status updated
+  /admin/reports:
+    get:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: List moderation report queue
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /admin/reports/{reportId}/resolve:
+    post:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Resolve moderation case and apply action
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Report resolved
+  /admin/admob/reporting:
+    get:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Synced Google AdMob Reporting API estimated metrics
+      responses:
+        "200":
+          description: AdMob reporting snapshots
+  /admin/payments/ledgers:
+    get:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Separated India (INR) and Nepal (NPR) financial ledger explorer
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /admin/audit-logs:
+    get:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Query immutable administrative audit log
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+  /admin/dlq:
+    get:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Inspect failed BullMQ dead-letter jobs
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
 components:
   securitySchemes:
     CustomerBearerAuth:
