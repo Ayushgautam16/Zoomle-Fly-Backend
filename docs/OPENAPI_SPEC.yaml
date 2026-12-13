@@ -1,0 +1,764 @@
+openapi: 3.1.0
+info:
+  title: Zoomle Fly Central API
+  version: 1.0.0
+  description: >
+    Authoritative REST API contract for Zoomle Fly (Android, iOS, Customer Web,
+    Super Admin Panel, and Advertiser Dashboard). Governed by the Revised Quotation (10 Dec 2026).
+  contact:
+    name: Patkar Infotech Engineering
+servers:
+  - url: https://api.zoomlefly.com/api/v1
+    description: Production API
+  - url: https://api-staging.zoomlefly.com/api/v1
+    description: Staging API
+  - url: http://localhost:4000/api/v1
+    description: Local Development
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: Users & Social
+  - name: Feed & Posts
+  - name: Stories
+  - name: Videos & Channels
+  - name: Media
+  - name: Messaging
+  - name: Notifications
+  - name: Communities
+  - name: Learning (LMS)
+  - name: Events
+  - name: Challenges (Section 14A)
+  - name: Dalle AI
+  - name: Payments & Subscriptions
+  - name: Custom Ads & Advertiser
+  - name: Google AdMob & SSV
+  - name: Super Admin
+
+security:
+  - CustomerBearerAuth: []
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      security: []
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service alive
+  /health/ready:
+    get:
+      tags: [Health]
+      security: []
+      summary: Readiness probe (PostgreSQL & Redis)
+      responses:
+        "200":
+          description: Dependencies healthy
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register new customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Registration initiated (OTP or tokens issued)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Authenticate customer with email/phone + password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/oauth/google:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Google Sign-In ID token exchange
+      responses:
+        "200":
+          $ref: "#/components/responses/AuthOk"
+
+  /auth/oauth/apple:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Apple Sign-In identity token exchange (iOS & Web)
+      responses:
+        "200":
+          $ref: "#/components/responses/AuthOk"
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate refresh token and issue fresh access token
+      responses:
+        "200":
+          $ref: "#/components/responses/AuthOk"
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke active session
+      responses:
+        "204":
+          description: Logged out
+
+  /users/me:
+    get:
+      tags: [Users & Social]
+      summary: Get current authenticated profile, privacy, and entitlements
+      responses:
+        "200":
+          description: Current user profile
+    patch:
+      tags: [Users & Social]
+      summary: Update profile, language (en/hi/ne), theme preference, or privacy/messaging lock
+      responses:
+        "200":
+          description: Updated profile
+
+  /users/{userId}/follow:
+    post:
+      tags: [Users & Social]
+      summary: Follow user or send follow request if private
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Follow state updated
+    delete:
+      tags: [Users & Social]
+      summary: Unfollow user
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Unfollowed
+
+  /users/{userId}/block:
+    post:
+      tags: [Users & Social]
+      summary: Bidirectionally block user and sever follow relationships
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: User blocked
+
+  /feed/home:
+    get:
+      tags: [Feed & Posts]
+      summary: Cursor-paginated Home Feed with AdMob slot metadata & approved Custom Ads
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /posts:
+    post:
+      tags: [Feed & Posts]
+      summary: Create text, image, video, or thread post
+      responses:
+        "201":
+          description: Post created
+
+  /posts/{postId}/like:
+    post:
+      tags: [Feed & Posts]
+      summary: Idempotent post like
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: Like recorded
+    delete:
+      tags: [Feed & Posts]
+      summary: Remove post like
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: Like removed
+
+  /stories:
+    get:
+      tags: [Stories]
+      summary: Fetch active (<24h) stories from followed users
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+    post:
+      tags: [Stories]
+      summary: Publish 24-hour story referencing ready media asset
+      responses:
+        "201":
+          description: Story published
+
+  /reels:
+    get:
+      tags: [Videos & Channels]
+      summary: Cursor-paginated vertical Reels stream
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /videos:
+    get:
+      tags: [Videos & Channels]
+      summary: Long-form video catalog
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /videos/{videoId}/watch-progress:
+    put:
+      tags: [Videos & Channels]
+      summary: Upsert watch history playback position
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Watch history updated
+
+  /channels:
+    post:
+      tags: [Videos & Channels]
+      summary: Create channel owned by normal user profile
+      responses:
+        "201":
+          description: Channel created
+
+  /media/presign:
+    post:
+      tags: [Media]
+      summary: Request pre-signed S3/R2 PUT URL for direct client upload
+      responses:
+        "200":
+          description: Presigned upload metadata
+
+  /media/complete:
+    post:
+      tags: [Media]
+      summary: Finalize direct upload and enqueue media-worker verification/transcoding
+      responses:
+        "202":
+          description: Processing queued
+
+  /conversations:
+    get:
+      tags: [Messaging]
+      summary: List user 1:1 conversations (cursor paginated)
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+    post:
+      tags: [Messaging]
+      summary: Get or create 1:1 conversation (enforces blocks & Messaging Lock)
+      responses:
+        "200":
+          description: Conversation returned
+
+  /conversations/{conversationId}/messages:
+    get:
+      tags: [Messaging]
+      summary: Fetch messages in 1:1 conversation
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+    post:
+      tags: [Messaging]
+      summary: Send 1:1 message (REST fallback / attachment send, idempotent)
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Message sent
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List in-app notifications
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /communities:
+    get:
+      tags: [Communities]
+      summary: Browse public/joined communities
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+    post:
+      tags: [Communities]
+      summary: Create community
+      responses:
+        "201":
+          description: Community created
+
+  /courses:
+    get:
+      tags: [Learning (LMS)]
+      summary: Browse published LMS courses
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /courses/{courseId}/lessons/{lessonId}/complete:
+    post:
+      tags: [Learning (LMS)]
+      summary: Mark lesson completed and unlock course achievement at 100%
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: lessonId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Progress updated
+
+  /events:
+    get:
+      tags: [Events]
+      summary: List published events
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /events/{eventId}/register:
+    post:
+      tags: [Events]
+      summary: Atomically register seat using PostgreSQL SELECT FOR UPDATE
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Seat reserved
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /challenges:
+    get:
+      tags: [Challenges (Section 14A)]
+      summary: List active puzzles, tasks, and quizzes
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+
+  /challenges/{challengeId}/submit:
+    post:
+      tags: [Challenges (Section 14A)]
+      summary: Submit puzzle/quiz answers for server-side grading
+      parameters:
+        - name: challengeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Graded attempt & non-cash XP awarded
+
+  /ai/dalle/conversations:
+    post:
+      tags: [Dalle AI]
+      summary: Send text prompt to Dalle AI Assistant (rate & tier quota metered)
+      responses:
+        "200":
+          description: Dalle text response
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /payments/orders:
+    post:
+      tags: [Payments & Subscriptions]
+      summary: Create server-priced India (INR) or Nepal (NPR) payment order
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Gateway checkout payload created
+
+  /payments/webhooks/{gateway}:
+    post:
+      tags: [Payments & Subscriptions]
+      security: []
+      summary: Gateway webhook receiver (razorpay, cashfree, esewa, khalti)
+      parameters:
+        - name: gateway
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [razorpay, cashfree, esewa, khalti]
+      responses:
+        "200":
+          description: Webhook verified and processed
+
+  /subscriptions/plans:
+    get:
+      tags: [Payments & Subscriptions]
+      summary: List Free, Premium Monthly & Yearly plans (INR/NPR & IAP SKUs)
+      responses:
+        "200":
+          description: Subscription plans
+
+  /subscriptions/iap/verify:
+    post:
+      tags: [Payments & Subscriptions]
+      summary: Verify Google Play Billing purchaseToken or Apple StoreKit 2 JWS transaction
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Entitlement synchronized
+
+  /advertiser/campaigns:
+    get:
+      tags: [Custom Ads & Advertiser]
+      security:
+        - AdvertiserCookieAuth: []
+      summary: List advertiser's custom ad campaigns
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
+    post:
+      tags: [Custom Ads & Advertiser]
+      security:
+        - AdvertiserCookieAuth: []
+      summary: Create manual-lifecycle custom ad campaign draft
+      responses:
+        "201":
+          description: Campaign draft created
+
+  /ads/config:
+    get:
+      tags: [Google AdMob & SSV]
+      summary: Fetch user-specific ad configuration (AdMob slots, 210s timer, suppression via Premium/Pass)
+      responses:
+        "200":
+          description: Effective ad configuration
+
+  /admob/reward-sessions:
+    post:
+      tags: [Google AdMob & SSV]
+      summary: Start Rewarded Ad-Free Reels session (e.g., 2/3/5 ads -> 10/20/30 min)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Session initialized with signed custom_data
+
+  /admob/ssv/callback:
+    get:
+      tags: [Google AdMob & SSV]
+      security: []
+      summary: Google AdMob SSV callback verified via ECDSA P-256 SHA-256 public keys
+      parameters:
+        - name: transaction_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: custom_data
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: signature
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: key_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: SSV verified and reward applied
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/admob/config:
+    put:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Update AdMob toggles, feed indices, 210s Reels timer, and rewarded tiers
+      responses:
+        "200":
+          description: AdMob config updated & audit-logged
+
+  /admin/custom-ads/{campaignId}/review:
+    post:
+      tags: [Super Admin]
+      security:
+        - AdminCookieAuth: []
+      summary: Manually approve or reject submitted custom ad campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Review recorded
+
+components:
+  securitySchemes:
+    CustomerBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    AdminCookieAuth:
+      type: apiKey
+      in: cookie
+      name: zf_adm_at
+    AdvertiserCookieAuth:
+      type: apiKey
+      in: cookie
+      name: zf_adv_at
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PostId:
+      name: postId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [handle, displayName, password, language]
+      properties:
+        email:
+          type: string
+          format: email
+        phoneE164:
+          type: string
+        handle:
+          type: string
+          minLength: 3
+          maxLength: 30
+        displayName:
+          type: string
+          maxLength: 80
+        password:
+          type: string
+          minLength: 8
+        language:
+          type: string
+          enum: [en, hi, ne]
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+        password:
+          type: string
+    AuthSessionResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            accessToken:
+              type: string
+            refreshToken:
+              type: string
+            expiresInSeconds:
+              type: integer
+            user:
+              type: object
+        meta:
+          $ref: "#/components/schemas/MetaEnvelope"
+    MetaEnvelope:
+      type: object
+      properties:
+        correlationId:
+          type: string
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlationId]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            correlationId:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  issue:
+                    type: string
+
+  responses:
+    AuthOk:
+      description: Auth success
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthSessionResponse"
+    CursorListOk:
+      description: Cursor-paginated list response
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  type: object
+              pagination:
+                type: object
+                properties:
+                  nextCursor:
+                    type: ["string", "null"]
+                  hasMore:
+                    type: boolean
+                  limit:
+                    type: integer
+              meta:
+                $ref: "#/components/schemas/MetaEnvelope"
+    ErrorResponse:
+      description: Standardized error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
