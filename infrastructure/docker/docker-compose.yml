@@ -43,7 +43,7 @@ services:
     volumes:
       - zoomle_s3_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:9000/ >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9000"]
       interval: 5s
       timeout: 5s
       retries: 10
