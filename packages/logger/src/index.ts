@@ -1,5 +1,7 @@
 import pino, { type Logger, type LoggerOptions } from 'pino';
 
+export type { Logger } from 'pino';
+
 export const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',

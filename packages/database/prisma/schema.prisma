@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                String               @id @default(uuid()) @db.Uuid
+  email             String?              @db.VarChar(255)
+  phoneE164         String?              @unique @map("phone_e164") @db.VarChar(20)
+  passwordHash      String?              @map("password_hash")
+  role              String               @default("standard_user") @db.VarChar(20)
+  preferredLanguage String               @default("en") @map("preferred_language") @db.VarChar(5)
+  status            String               @default("active") @db.VarChar(20)
+  deletedAt         DateTime?            @map("deleted_at") @db.Timestamptz()
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz()
+
+  identities        UserAuthIdentity[]
+  sessions          UserSession[]
+  passwordResets    PasswordReset[]
+  adminUser         AdminUser?
+  advertiserAccount AdvertiserAccount?
+  profile           UserProfile?
+  privacySettings   UserPrivacySetting?
+  auditLogs         AdminAuditLog[]      @relation("AuditActor")
+
+  @@unique([email])
+  @@map("users")
+}
+
+model UserAuthIdentity {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  provider        String   @db.VarChar(20)
+  providerSubject String   @map("provider_subject") @db.VarChar(255)
+  email           String?  @db.VarChar(255)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubject])
+  @@index([userId])
+  @@map("user_auth_identities")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  realm            String    @db.VarChar(20)
+  refreshTokenHash String    @map("refresh_token_hash")
+  tokenFamily      String    @map("token_family") @db.Uuid
+  deviceName       String?   @map("device_name")
+  ipInet           String?   @map("ip_inet") @db.Inet
+  userAgent        String?   @map("user_agent")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz()
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz()
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, realm, revokedAt])
+  @@index([tokenFamily])
+  @@map("user_sessions")
+}
+
+model OtpVerification {
+  id         String    @id @default(uuid()) @db.Uuid
+  target     String    @db.VarChar(255)
+  channel    String    @db.VarChar(10)
+  purpose    String    @db.VarChar(30)
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0) @db.SmallInt
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz()
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz()
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([target, purpose, expiresAt])
+  @@map("otp_verifications")
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz()
+  usedAt    DateTime? @map("used_at") @db.Timestamptz()
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+model AdminUser {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @map("user_id") @db.Uuid
+  adminRole     String   @map("admin_role") @db.VarChar(30)
+  totpSecretEnc String?  @map("totp_secret_enc")
+  mfaEnabled    Boolean  @default(false) @map("mfa_enabled")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("admin_users")
+}
+
+model AdvertiserAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @map("user_id") @db.Uuid
+  businessName   String   @map("business_name") @db.VarChar(150)
+  countryCode    String   @map("country_code") @db.Char(2)
+  taxId          String?  @map("tax_id") @db.VarChar(50)
+  approvalStatus String   @default("pending") @map("approval_status") @db.VarChar(20)
+  approvedBy     String?  @map("approved_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("advertiser_accounts")
+}
+
+model UserProfile {
+  userId          String   @id @map("user_id") @db.Uuid
+  handle          String   @unique @db.VarChar(30)
+  displayName     String   @map("display_name") @db.VarChar(80)
+  bio             String?  @db.VarChar(500)
+  avatarAssetId   String?  @map("avatar_asset_id") @db.Uuid
+  coverAssetId    String?  @map("cover_asset_id") @db.Uuid
+  websiteUrl      String?  @map("website_url")
+  themePreference String   @default("system") @map("theme_preference") @db.VarChar(10)
+  followersCount  Int      @default(0) @map("followers_count")
+  followingCount  Int      @default(0) @map("following_count")
+  postsCount      Int      @default(0) @map("posts_count")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model UserPrivacySetting {
+  userId            String   @id @map("user_id") @db.Uuid
+  isPrivate         Boolean  @default(false) @map("is_private")
+  showOnlineStatus  Boolean  @default(true) @map("show_online_status")
+  messagingLockMode String   @default("everyone") @map("messaging_lock_mode") @db.VarChar(20)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_privacy_settings")
+}
+
+model AdminAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(80)
+  targetType  String   @map("target_type") @db.VarChar(40)
+  targetId    String?  @map("target_id") @db.VarChar(120)
+  metadata    Json     @default("{}")
+  ipInet      String?  @map("ip_inet") @db.Inet
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  actor User @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId])
+  @@map("admin_audit_logs")
+}
+
+model SystemSetting {
+  key         String   @id @db.VarChar(80)
+  value       Json
+  description String?  @db.VarChar(255)
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("system_settings")
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  aggregateType String    @map("aggregate_type") @db.VarChar(40)
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  eventType     String    @map("event_type") @db.VarChar(80)
+  payload       Json
+  status        String    @default("pending") @db.VarChar(20)
+  attempts      Int       @default(0) @db.SmallInt
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  processedAt   DateTime? @map("processed_at") @db.Timestamptz()
+
+  @@index([status, createdAt])
+  @@map("outbox_events")
+}

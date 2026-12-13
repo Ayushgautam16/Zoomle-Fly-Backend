@@ -28,8 +28,8 @@ const envSchema = z.object({
   OBJECT_STORAGE_ENDPOINT: z.string().url().default('http://localhost:9000'),
   OBJECT_STORAGE_REGION: z.string().default('auto'),
   OBJECT_STORAGE_BUCKET: z.string().default('zoomle-dev-media'),
-  OBJECT_STORAGE_ACCESS_KEY: z.string().default('zoomle_minio_user'),
-  OBJECT_STORAGE_SECRET_KEY: z.string().default('zoomle_minio_pass_local'),
+  OBJECT_STORAGE_ACCESS_KEY: z.string().min(1),
+  OBJECT_STORAGE_SECRET_KEY: z.string().min(1),
 
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().default(1025),
@@ -44,40 +44,7 @@ export type AppConfig = z.infer<typeof envSchema> & {
 let cachedConfig: AppConfig | null = null;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const isProdOrStaging = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';
-
-  const normalizedEnv: NodeJS.ProcessEnv = isProdOrStaging
-    ? env
-    : {
-        ...env,
-        DATABASE_URL:
-          env.DATABASE_URL ??
-          'postgresql://zoomle:zoomle_local_pass@localhost:5432/zoomle_dev?schema=public',
-        REDIS_URL: env.REDIS_URL ?? 'redis://localhost:6379',
-        AUTH_CUSTOMER_ACCESS_SECRET:
-          env.AUTH_CUSTOMER_ACCESS_SECRET ??
-          'dev-only-customer-access-secret-do-not-use-in-prod-123456',
-        AUTH_CUSTOMER_REFRESH_SECRET:
-          env.AUTH_CUSTOMER_REFRESH_SECRET ??
-          'dev-only-customer-refresh-secret-do-not-use-in-prod-123456',
-        AUTH_ADMIN_ACCESS_SECRET:
-          env.AUTH_ADMIN_ACCESS_SECRET ??
-          'dev-only-admin-access-secret-do-not-use-in-prod-12345678',
-        AUTH_ADMIN_REFRESH_SECRET:
-          env.AUTH_ADMIN_REFRESH_SECRET ??
-          'dev-only-admin-refresh-secret-do-not-use-in-prod-12345678',
-        AUTH_ADVERTISER_ACCESS_SECRET:
-          env.AUTH_ADVERTISER_ACCESS_SECRET ??
-          'dev-only-advertiser-access-secret-do-not-use-in-prod-123456',
-        AUTH_ADVERTISER_REFRESH_SECRET:
-          env.AUTH_ADVERTISER_REFRESH_SECRET ??
-          'dev-only-advertiser-refresh-secret-do-not-use-in-prod-123456',
-        DATA_ENCRYPTION_KEY:
-          env.DATA_ENCRYPTION_KEY ??
-          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-      };
-
-  const parsed = envSchema.safeParse(normalizedEnv);
+  const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid environment configuration: ${details}`);

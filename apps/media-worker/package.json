@@ -1,0 +1,22 @@
+{
+  "name": "@zoomle/media-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@zoomle/config": "workspace:*",
+    "@zoomle/logger": "workspace:*",
+    "bullmq": "6.7.14",
+    "ioredis": "6.1.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3"
+  }
+}
