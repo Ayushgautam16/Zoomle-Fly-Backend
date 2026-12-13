@@ -443,6 +443,12 @@ paths:
           description: Graded attempt & non-cash XP awarded
 
   /ai/dalle/conversations:
+    get:
+      tags: [Dalle AI]
+      summary: List user-owned Dalle AI conversations
+      responses:
+        "200":
+          $ref: "#/components/responses/CursorListOk"
     post:
       tags: [Dalle AI]
       summary: Send text prompt to Dalle AI Assistant (rate & tier quota metered)
@@ -1307,13 +1313,6 @@ paths:
         "200":
           $ref: "#/components/responses/CursorListOk"
 
-  /ai/dalle/conversations:
-    get:
-      tags: [Dalle AI]
-      summary: List user-owned Dalle AI conversations
-      responses:
-        "200":
-          $ref: "#/components/responses/CursorListOk"
   /ai/dalle/conversations/{conversationId}:
     get:
       tags: [Dalle AI]
