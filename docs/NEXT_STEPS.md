@@ -16,7 +16,7 @@ Please review and confirm each of the following items from the Phase 1 documenta
 | **3** | **Video Storage & Transcoding Mode** | **Option A**: Cloudflare R2 ($0 egress) + isolated FFmpeg `media-worker` (~$84/mo @ 1k users, ~$298/mo @ 10k users). Alternative **Option B**: Cloudflare Stream (~$102/mo @ 1k users, ~$463/mo @ 10k users). | Select Option A or Option B |
 | **4** | **Dalle AI Default Provider** | **Gemini Flash-Lite** (primary) / **OpenAI Economy** (fallback) with daily Free vs. Premium prompt caps | Approve provider & tier caps |
 | **5** | **Rewarded Ad-Free Reels Tiers** | Proposed default: `2 ads → 10 min`, `3 ads → 20 min`, `5 ads → 30 min` (Admin-editable post-launch) | Confirm launch defaults |
-| **6** | **Stitch UI Remapping & Dual Themes** | Build Light + Dark themes from Stitch `7090709111570468803`; replace `CR01–CR04` with `SUB01`, `AI01`, `PZ01`, `ADM*`, `ADV*` | Approve Stitch parity baseline |
+| **6** | **Stitch UI Remapping & Dual Themes** | Build Light + Dark themes from Stitch `7090709111570468803` (88 mapped items); archive `CR01–CR04` out-of-scope; finalize remaining missing screens (`MISSING_SCREEN_INVENTORY.md`) | Approve Stitch parity baseline |
 | **7** | **Client Account Provisioning Lead Times** | Start KYC early for **Nepal eSewa/Khalti** (1–3 wk lead time), **India Razorpay**, **Google Play Console** ($25), **Apple Developer** ($99 Yr-1), **AdMob**, **Cloudflare**, **Neon**, **Upstash**, **Vercel** | Client initiates account creation |
 | **8** | **Workspace Folder Naming** | Keep `/Users/ayush/Documents/Zoomlefly` as-is (avoid breaking IDE workspace) vs. renaming to `Zoomle-Fly` | Confirm keep as-is |
 
