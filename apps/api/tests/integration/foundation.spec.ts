@@ -55,7 +55,9 @@ describe('Phase 2 Foundation Integration (Health, Auth Realms, Refresh Reuse, MF
   });
 
   afterAll(async () => {
-    await app.close();
+    if (app) {
+      await app.close();
+    }
   });
 
   it('reports live and ready against PostgreSQL and Redis', async () => {

@@ -1,7 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { getConfig } from '@zoomle/config';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
-import { AppConfigService } from './infra.module.js';
 
 export interface EmailSendPayload {
   to: string;
@@ -15,13 +15,14 @@ export class EmailService {
   private readonly transporter: Transporter;
   private readonly from: string;
 
-  constructor(@Inject(AppConfigService) appConfig: AppConfigService) {
-    this.from = appConfig.config.EMAIL_FROM;
+  constructor() {
+    const config = getConfig();
+    this.from = config.EMAIL_FROM;
     this.transporter = nodemailer.createTransport({
-      host: appConfig.config.SMTP_HOST,
-      port: appConfig.config.SMTP_PORT,
-      secure: appConfig.config.SMTP_PORT === 465,
-      ignoreTLS: appConfig.config.SMTP_HOST === 'localhost' || appConfig.config.SMTP_HOST === '127.0.0.1',
+      host: config.SMTP_HOST,
+      port: config.SMTP_PORT,
+      secure: config.SMTP_PORT === 465,
+      ignoreTLS: config.SMTP_HOST === 'localhost' || config.SMTP_HOST === '127.0.0.1',
     });
   }
 
