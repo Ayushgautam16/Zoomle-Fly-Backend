@@ -16,8 +16,24 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
+  // Trust first proxy hop so req.ip reflects real client IP for throttling & audit logs
+  const httpAdapter = app.getHttpAdapter().getInstance();
+  if (typeof httpAdapter?.set === 'function') {
+    httpAdapter.set('trust proxy', 1);
+  }
+
   app.setGlobalPrefix('api/v1');
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      hsts: config.isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
+    }),
+  );
   app.use(cookieParser());
   app.use(correlationIdMiddleware);
   app.useGlobalFilters(new GlobalExceptionFilter(logger));

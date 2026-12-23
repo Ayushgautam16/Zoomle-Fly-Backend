@@ -7,16 +7,18 @@ datasource db {
 }
 
 model User {
-  id                String               @id @default(uuid()) @db.Uuid
-  email             String?              @db.VarChar(255)
-  phoneE164         String?              @unique @map("phone_e164") @db.VarChar(20)
-  passwordHash      String?              @map("password_hash")
-  role              String               @default("standard_user") @db.VarChar(20)
-  preferredLanguage String               @default("en") @map("preferred_language") @db.VarChar(5)
-  status            String               @default("active") @db.VarChar(20)
-  deletedAt         DateTime?            @map("deleted_at") @db.Timestamptz()
-  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz()
+  id                  String               @id @default(uuid()) @db.Uuid
+  email               String?              @db.VarChar(255)
+  emailVerifiedAt     DateTime?            @map("email_verified_at") @db.Timestamptz()
+  phoneE164           String?              @unique @map("phone_e164") @db.VarChar(20)
+  passwordHash        String?              @map("password_hash")
+  role                String               @default("standard_user") @db.VarChar(20)
+  preferredLanguage   String               @default("en") @map("preferred_language") @db.VarChar(5)
+  status              String               @default("active") @db.VarChar(20)
+  deletionRequestedAt DateTime?            @map("deletion_requested_at") @db.Timestamptz()
+  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz()
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz()
 
   identities        UserAuthIdentity[]
   sessions          UserSession[]
@@ -26,6 +28,12 @@ model User {
   profile           UserProfile?
   privacySettings   UserPrivacySetting?
   auditLogs         AdminAuditLog[]      @relation("AuditActor")
+  blocksInitiated   UserBlock[]          @relation("BlockerUser")
+  blocksReceived    UserBlock[]          @relation("BlockedUser")
+  mutesInitiated    UserMute[]           @relation("MuterUser")
+  mutesReceived     UserMute[]           @relation("MutedUser")
+  reportsSubmitted  AbuseReport[]        @relation("ReportReporter")
+  reportsReviewed   AbuseReport[]        @relation("ReportReviewer")
 
   @@unique([email])
   @@map("users")
@@ -55,6 +63,7 @@ model UserSession {
   deviceName       String?   @map("device_name")
   ipInet           String?   @map("ip_inet") @db.Inet
   userAgent        String?   @map("user_agent")
+  mfaVerifiedAt    DateTime? @map("mfa_verified_at") @db.Timestamptz()
   expiresAt        DateTime  @map("expires_at") @db.Timestamptz()
   revokedAt        DateTime? @map("revoked_at") @db.Timestamptz()
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
@@ -96,13 +105,15 @@ model PasswordReset {
 }
 
 model AdminUser {
-  id            String   @id @default(uuid()) @db.Uuid
-  userId        String   @unique @map("user_id") @db.Uuid
-  adminRole     String   @map("admin_role") @db.VarChar(30)
-  totpSecretEnc String?  @map("totp_secret_enc")
-  mfaEnabled    Boolean  @default(false) @map("mfa_enabled")
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id                 String    @id @default(uuid()) @db.Uuid
+  userId             String    @unique @map("user_id") @db.Uuid
+  adminRole          String    @map("admin_role") @db.VarChar(30)
+  totpSecretEnc      String?   @map("totp_secret_enc")
+  mfaEnabled         Boolean   @default(false) @map("mfa_enabled")
+  mfaFailedAttempts  Int       @default(0) @map("mfa_failed_attempts") @db.SmallInt
+  mfaLockedUntil     DateTime? @map("mfa_locked_until") @db.Timestamptz()
+  isActive           Boolean   @default(true) @map("is_active")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz()
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -153,6 +164,53 @@ model UserPrivacySetting {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_privacy_settings")
+}
+
+model UserBlock {
+  blockerUserId String   @map("blocker_user_id") @db.Uuid
+  blockedUserId String   @map("blocked_user_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  blocker User @relation("BlockerUser", fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedUser", fields: [blockedUserId], references: [id], onDelete: Cascade)
+
+  @@id([blockerUserId, blockedUserId])
+  @@index([blockedUserId])
+  @@map("user_blocks")
+}
+
+model UserMute {
+  muterUserId String   @map("muter_user_id") @db.Uuid
+  mutedUserId String   @map("muted_user_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  muter User @relation("MuterUser", fields: [muterUserId], references: [id], onDelete: Cascade)
+  muted User @relation("MutedUser", fields: [mutedUserId], references: [id], onDelete: Cascade)
+
+  @@id([muterUserId, mutedUserId])
+  @@index([mutedUserId])
+  @@map("user_mutes")
+}
+
+model AbuseReport {
+  id             String    @id @default(uuid()) @db.Uuid
+  reporterUserId String    @map("reporter_user_id") @db.Uuid
+  targetType     String    @map("target_type") @db.VarChar(30)
+  targetId       String    @map("target_id") @db.VarChar(120)
+  reason         String    @db.VarChar(50)
+  details        String?   @db.VarChar(1000)
+  status         String    @default("open") @db.VarChar(20)
+  reviewedBy     String?   @map("reviewed_by") @db.Uuid
+  reviewedAt     DateTime? @map("reviewed_at") @db.Timestamptz()
+  resolutionNote String?   @map("resolution_note") @db.VarChar(500)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  reporter User  @relation("ReportReporter", fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reviewer User? @relation("ReportReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@map("abuse_reports")
 }
 
 model AdminAuditLog {

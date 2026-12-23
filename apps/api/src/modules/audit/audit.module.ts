@@ -1,6 +1,8 @@
 import { Controller, Get, Inject, Injectable, Module, Query } from '@nestjs/common';
+import { cursorQuerySchema, type CursorQueryInput } from '@zoomle/contracts';
 import type { Prisma } from '@zoomle/database';
 import { AdminRoles, Realms, RequireMfa } from '../../common/auth.guards.js';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { PrismaService } from '../../infra/infra.module.js';
 
 export interface AuditEntryInput {
@@ -30,7 +32,7 @@ export class AuditService {
   }
 
   async list(limit = 20, cursor?: string) {
-    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 50);
     const rows = await this.prisma.client.adminAuditLog.findMany({
       take: safeLimit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -50,7 +52,7 @@ export class AuditService {
     return {
       data,
       pagination: {
-        nextCursor: hasMore ? data[data.length - 1]?.id ?? null : null,
+        nextCursor: hasMore ? (data[data.length - 1]?.id ?? null) : null,
         hasMore,
         limit: safeLimit,
       },
@@ -66,8 +68,8 @@ export class AuditController {
   constructor(@Inject(AuditService) private readonly auditService: AuditService) {}
 
   @Get()
-  async list(@Query('limit') limit?: string, @Query('cursor') cursor?: string) {
-    return this.auditService.list(limit ? Number(limit) : 20, cursor);
+  async list(@Query(new ZodValidationPipe(cursorQuerySchema)) query: CursorQueryInput) {
+    return this.auditService.list(query.limit, query.cursor);
   }
 }
 

@@ -4,6 +4,7 @@ import { createPrismaClient, type Pool, type PrismaClient } from '@zoomle/databa
 import { createLogger, type Logger } from '@zoomle/logger';
 import type { RealmJwtSecrets } from '@zoomle/security';
 import { Redis } from 'ioredis';
+import { EmailService } from './email.service.js';
 
 @Injectable()
 export class AppConfigService {
@@ -65,7 +66,7 @@ export class RedisService implements OnModuleDestroy {
 
 @Global()
 @Module({
-  providers: [AppConfigService, PrismaService, RedisService],
-  exports: [AppConfigService, PrismaService, RedisService],
+  providers: [AppConfigService, PrismaService, RedisService, EmailService],
+  exports: [AppConfigService, PrismaService, RedisService, EmailService],
 })
 export class InfraModule {}

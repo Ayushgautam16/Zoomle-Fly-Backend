@@ -13,6 +13,7 @@ export enum ErrorCode {
   FORBIDDEN = 'FORBIDDEN',
   REALM_MISMATCH = 'REALM_MISMATCH',
   MFA_REQUIRED = 'MFA_REQUIRED',
+  MFA_LOCKED = 'MFA_LOCKED',
   CSRF_INVALID = 'CSRF_INVALID',
   NOT_FOUND = 'NOT_FOUND',
   CONFLICT = 'CONFLICT',
@@ -90,6 +91,38 @@ export const refreshSchema = z.object({
   refreshToken: z.string().min(16).optional(),
 });
 
+export const otpSendSchema = z.object({
+  email: z.string().trim().email().max(255),
+  purpose: z.enum(['email_verify', 'password_reset']).default('email_verify'),
+});
+
+export const otpVerifySchema = z.object({
+  email: z.string().trim().email().max(255),
+  purpose: z.enum(['email_verify', 'password_reset']).default('email_verify'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'OTP code must be 6 digits'),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email().max(255),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(20).max(256),
+  newPassword: z
+    .string()
+    .min(8)
+    .max(128)
+    .regex(/[A-Za-z]/, 'Password must include a letter')
+    .regex(/\d/, 'Password must include a number'),
+});
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1).max(128),
+});
+
 export const adminMfaVerifySchema = z.object({
   code: z
     .string()
@@ -112,12 +145,75 @@ export const advertiserRegisterSchema = z.object({
   taxId: z.string().trim().max(50).optional(),
 });
 
+export const updateProfileSchema = z.object({
+  handle: z
+    .string()
+    .trim()
+    .min(3)
+    .max(30)
+    .regex(/^[a-zA-Z0-9_]+$/)
+    .optional(),
+  displayName: z.string().trim().min(1).max(80).optional(),
+  bio: z.string().trim().max(500).nullable().optional(),
+  websiteUrl: z
+    .string()
+    .trim()
+    .url()
+    .max(255)
+    .refine((u) => u.startsWith('https://') || u.startsWith('http://'), {
+      message: 'Website URL must use http or https protocol',
+    })
+    .nullable()
+    .optional(),
+  themePreference: z.enum(['light', 'dark', 'system']).optional(),
+  preferredLanguage: z.enum(['en', 'hi', 'ne']).optional(),
+});
+
+export const updatePrivacySchema = z.object({
+  isPrivate: z.boolean().optional(),
+  showOnlineStatus: z.boolean().optional(),
+  messagingLockMode: z.enum(['everyone', 'followers_only', 'locked']).optional(),
+});
+
+export const updatePreferencesSchema = z.object({
+  preferredLanguage: z.enum(['en', 'hi', 'ne']).optional(),
+  themePreference: z.enum(['light', 'dark', 'system']).optional(),
+});
+
+export const createReportSchema = z.object({
+  targetType: z.enum(['user', 'post', 'comment', 'reel', 'video', 'message', 'community']),
+  targetId: z.string().trim().min(1).max(120),
+  reason: z.enum(['spam', 'harassment', 'hate_speech', 'nudity', 'scam', 'copyright', 'other']),
+  details: z.string().trim().max(1000).optional(),
+});
+
+export const reviewReportSchema = z.object({
+  status: z.enum(['reviewed', 'resolved', 'dismissed']),
+  resolutionNote: z.string().trim().max(500).optional(),
+});
+
+export const cursorQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().uuid().optional(),
+});
+
 export const updateSystemSettingSchema = z.object({
-  value: z.record(z.unknown()),
+  value: z.record(z.string(), z.unknown()),
   description: z.string().trim().max(255).optional(),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type OtpSendInput = z.infer<typeof otpSendSchema>;
+export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 export type AdvertiserRegisterInput = z.infer<typeof advertiserRegisterSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+export type UpdatePrivacyInput = z.infer<typeof updatePrivacySchema>;
+export type UpdatePreferencesInput = z.infer<typeof updatePreferencesSchema>;
+export type CreateReportInput = z.infer<typeof createReportSchema>;
+export type ReviewReportInput = z.infer<typeof reviewReportSchema>;
+export type CursorQueryInput = z.infer<typeof cursorQuerySchema>;
 export type UpdateSystemSettingInput = z.infer<typeof updateSystemSettingSchema>;

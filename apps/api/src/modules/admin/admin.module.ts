@@ -1,6 +1,11 @@
-import { Body, Controller, Get, Inject, Module, Param, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Module, Param, Put, Query, Req } from '@nestjs/common';
 import type { Prisma } from '@zoomle/database';
-import { updateSystemSettingSchema, type UpdateSystemSettingInput } from '@zoomle/contracts';
+import {
+  cursorQuerySchema,
+  updateSystemSettingSchema,
+  type CursorQueryInput,
+  type UpdateSystemSettingInput,
+} from '@zoomle/contracts';
 import { AdminRoles, CurrentUser, Realms, RequireMfa } from '../../common/auth.guards.js';
 import type { RequestWithContext } from '../../common/correlation.middleware.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
@@ -60,8 +65,54 @@ export class AdminSettingsController {
   }
 }
 
+@Controller('admin/users')
+@Realms('admin')
+@RequireMfa()
+@AdminRoles('super_admin', 'moderator', 'support_agent')
+export class AdminUsersController {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  @Get()
+  async list(@Query(new ZodValidationPipe(cursorQuerySchema)) query: CursorQueryInput) {
+    const rows = await this.prisma.client.user.findMany({
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        role: true,
+        preferredLanguage: true,
+        status: true,
+        createdAt: true,
+        profile: {
+          select: { handle: true, displayName: true },
+        },
+        adminUser: {
+          select: { adminRole: true, mfaEnabled: true, isActive: true },
+        },
+        advertiserAccount: {
+          select: { businessName: true, countryCode: true, approvalStatus: true },
+        },
+      },
+    });
+
+    const hasMore = rows.length > query.limit;
+    const data = hasMore ? rows.slice(0, query.limit) : rows;
+    return {
+      data,
+      pagination: {
+        nextCursor: hasMore ? (data[data.length - 1]?.id ?? null) : null,
+        hasMore,
+        limit: query.limit,
+      },
+    };
+  }
+}
+
 @Module({
   imports: [AuditModule],
-  controllers: [AdminSettingsController],
+  controllers: [AdminSettingsController, AdminUsersController],
 })
 export class AdminModule {}
