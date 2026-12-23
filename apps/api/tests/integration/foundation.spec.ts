@@ -14,7 +14,7 @@ import { PrismaService } from '../../src/infra/infra.module.js';
 
 function ensureTestEnv() {
   process.env.NODE_ENV ??= 'test';
-  process.env.DATABASE_URL ??= 'postgresql://zoomle:zoomle_local_pass@localhost:5432/zoomle_dev?schema=public';
+  process.env.DATABASE_URL ??= 'postgresql://zoomle:zoomle_local_pass@localhost:5439/zoomle_dev?schema=public';
   process.env.REDIS_URL ??= 'redis://localhost:6379';
   process.env.OBJECT_STORAGE_ACCESS_KEY ??= 'zoomle_s3_test_key';
   process.env.OBJECT_STORAGE_SECRET_KEY ??= 'zoomle_s3_test_secret';
