@@ -8,7 +8,11 @@ import { AdminModule } from './modules/admin/admin.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthController } from './modules/health/health.controller.js';
+import { MediaModule } from './modules/media/media.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { PostsModule } from './modules/posts/posts.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { SocialModule } from './modules/social/social.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
@@ -29,6 +33,10 @@ import { UsersModule } from './modules/users/users.module.js';
     AuditModule,
     AuthModule,
     UsersModule,
+    SocialModule,
+    MediaModule,
+    PostsModule,
+    NotificationsModule,
     ReportsModule,
     AdminModule,
   ],
