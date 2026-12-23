@@ -34,6 +34,14 @@ model User {
   mutesReceived     UserMute[]           @relation("MutedUser")
   reportsSubmitted  AbuseReport[]        @relation("ReportReporter")
   reportsReviewed   AbuseReport[]        @relation("ReportReviewer")
+  following         Follow[]             @relation("UserFollowing")
+  followers         Follow[]             @relation("UserFollowers")
+  mediaAssets       MediaAsset[]
+  posts             Post[]
+  postLikes         PostLike[]
+  postComments      PostComment[]
+  notificationsRecv Notification[]       @relation("NotificationRecipient")
+  notificationsAct  Notification[]       @relation("NotificationActor")
 
   @@unique([email])
   @@map("users")
@@ -253,4 +261,141 @@ model OutboxEvent {
 
   @@index([status, createdAt])
   @@map("outbox_events")
+}
+
+// --- Phase 4: Social Graph, Feed, Posts, Media, Comments, Reposts, Threads & Notifications ---
+
+model Follow {
+  followerId  String   @map("follower_id") @db.Uuid
+  followingId String   @map("following_id") @db.Uuid
+  status      String   @default("accepted") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId, status])
+  @@index([followerId, status])
+  @@map("follows")
+}
+
+model MediaAsset {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerUserId String   @map("owner_user_id") @db.Uuid
+  bucket      String   @db.VarChar(80)
+  objectKey   String   @unique @map("object_key") @db.VarChar(255)
+  mediaKind   String   @map("media_kind") @db.VarChar(15)
+  mimeType    String   @map("mime_type") @db.VarChar(80)
+  byteSize    Int      @map("byte_size")
+  visibility  String   @default("public") @db.VarChar(20)
+  status      String   @default("ready") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  owner     User        @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  postLinks PostMedia[]
+
+  @@index([ownerUserId, createdAt])
+  @@map("media_assets")
+}
+
+model Post {
+  id             String    @id @default(uuid()) @db.Uuid
+  authorId       String    @map("author_id") @db.Uuid
+  contentType    String    @default("text") @map("content_type") @db.VarChar(15)
+  body           String    @db.VarChar(2000)
+  hashtags       String[]  @default([])
+  visibility     String    @default("public") @db.VarChar(20)
+  status         String    @default("published") @db.VarChar(20)
+  threadRootId   String?   @map("thread_root_id") @db.Uuid
+  threadParentId String?   @map("thread_parent_id") @db.Uuid
+  threadOrder    Int       @default(0) @map("thread_order")
+  repostOfPostId String?   @map("repost_of_post_id") @db.Uuid
+  likesCount     Int       @default(0) @map("likes_count")
+  commentsCount  Int       @default(0) @map("comments_count")
+  repostsCount   Int       @default(0) @map("reposts_count")
+  sharesCount    Int       @default(0) @map("shares_count")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz()
+
+  author       User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  repostOf     Post?         @relation("PostRepost", fields: [repostOfPostId], references: [id], onDelete: SetNull)
+  reposts      Post[]        @relation("PostRepost")
+  threadRoot   Post?         @relation("ThreadRoot", fields: [threadRootId], references: [id], onDelete: SetNull)
+  threadItems  Post[]        @relation("ThreadRoot")
+  media        PostMedia[]
+  likes        PostLike[]
+  comments     PostComment[]
+
+  @@index([status, visibility, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([authorId, status, createdAt(sort: Desc)])
+  @@index([threadRootId, threadOrder])
+  @@index([repostOfPostId])
+  @@map("posts")
+}
+
+model PostMedia {
+  postId       String @map("post_id") @db.Uuid
+  mediaAssetId String @map("media_asset_id") @db.Uuid
+  sortOrder    Int    @default(0) @map("sort_order")
+
+  post  Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  asset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@id([postId, mediaAssetId])
+  @@index([mediaAssetId])
+  @@map("post_media")
+}
+
+model PostLike {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("post_likes")
+}
+
+model PostComment {
+  id              String    @id @default(uuid()) @db.Uuid
+  postId          String    @map("post_id") @db.Uuid
+  authorId        String    @map("author_id") @db.Uuid
+  parentCommentId String?   @map("parent_comment_id") @db.Uuid
+  body            String    @db.VarChar(1000)
+  status          String    @default("published") @db.VarChar(20)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz()
+
+  post    Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  PostComment?  @relation("CommentReply", fields: [parentCommentId], references: [id], onDelete: Cascade)
+  replies PostComment[] @relation("CommentReply")
+
+  @@index([postId, status, createdAt(sort: Asc)])
+  @@index([parentCommentId])
+  @@map("post_comments")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  recipientId String    @map("recipient_id") @db.Uuid
+  actorId     String    @map("actor_id") @db.Uuid
+  type        String    @db.VarChar(40)
+  entityType  String    @map("entity_type") @db.VarChar(40)
+  entityId    String    @map("entity_id") @db.VarChar(120)
+  readAt      DateTime? @map("read_at") @db.Timestamptz()
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  recipient User @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
 }

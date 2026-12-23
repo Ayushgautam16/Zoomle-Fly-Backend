@@ -217,3 +217,67 @@ export type CreateReportInput = z.infer<typeof createReportSchema>;
 export type ReviewReportInput = z.infer<typeof reviewReportSchema>;
 export type CursorQueryInput = z.infer<typeof cursorQuerySchema>;
 export type UpdateSystemSettingInput = z.infer<typeof updateSystemSettingSchema>;
+
+// --- Phase 4 Contracts: Social Graph, Posts, Threads, Comments & Moderation ---
+
+export const searchUsersQuerySchema = z.object({
+  q: z.string().trim().min(1).max(80),
+  limit: z.coerce.number().int().min(1).max(30).default(15),
+});
+
+export const createPostSchema = z.object({
+  contentType: z.enum(['text', 'image', 'video', 'thread']).default('text'),
+  body: z.string().trim().min(1).max(2000),
+  visibility: z.enum(['public', 'followers', 'private']).default('public'),
+  mediaAssetIds: z.array(z.string().uuid()).max(6).default([]),
+  threadItems: z.array(z.string().trim().min(1).max(2000)).max(10).optional(),
+  threadRootId: z.string().uuid().optional(),
+  threadParentId: z.string().uuid().optional(),
+});
+
+export const updatePostSchema = z.object({
+  body: z.string().trim().min(1).max(2000).optional(),
+  visibility: z.enum(['public', 'followers', 'private']).optional(),
+});
+
+export const feedQuerySchema = z.object({
+  mode: z.enum(['home', 'following', 'discover']).default('home'),
+  limit: z.coerce.number().int().min(1).max(30).default(15),
+  cursor: z.string().uuid().optional(),
+});
+
+export const createCommentSchema = z.object({
+  body: z.string().trim().min(1).max(1000),
+  parentCommentId: z.string().uuid().optional(),
+});
+
+export const updateCommentSchema = z.object({
+  body: z.string().trim().min(1).max(1000),
+});
+
+export const moderateContentSchema = z.object({
+  status: z.enum(['published', 'restricted', 'removed']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const updateUserStatusSchema = z.object({
+  status: z.enum(['active', 'suspended']),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const adminPostsQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(['published', 'restricted', 'removed']).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().uuid().optional(),
+});
+
+export type SearchUsersQueryInput = z.infer<typeof searchUsersQuerySchema>;
+export type CreatePostInput = z.infer<typeof createPostSchema>;
+export type UpdatePostInput = z.infer<typeof updatePostSchema>;
+export type FeedQueryInput = z.infer<typeof feedQuerySchema>;
+export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+export type UpdateCommentInput = z.infer<typeof updateCommentSchema>;
+export type ModerateContentInput = z.infer<typeof moderateContentSchema>;
+export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
+export type AdminPostsQueryInput = z.infer<typeof adminPostsQuerySchema>;
