@@ -31,3 +31,5 @@ backups/
 tmp/
 uploads/
 .DS_Store
+
+.local-media-store/
