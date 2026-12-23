@@ -1,15 +1,37 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   adminMfaVerifySchema,
   advertiserRegisterSchema,
+  deleteAccountSchema,
   ErrorCode,
+  forgotPasswordSchema,
   loginSchema,
+  otpSendSchema,
+  otpVerifySchema,
   refreshSchema,
   registerSchema,
+  resetPasswordSchema,
   type AdvertiserRegisterInput,
   type AuthRealm,
+  type DeleteAccountInput,
+  type ForgotPasswordInput,
   type LoginInput,
+  type OtpSendInput,
+  type OtpVerifyInput,
   type RegisterInput,
+  type ResetPasswordInput,
 } from '@zoomle/contracts';
 import type { Response } from 'express';
 import {
@@ -32,6 +54,7 @@ export class AuthController {
 
   @Post('auth/register')
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 15 } })
   async registerCustomer(
     @Body(new ZodValidationPipe(registerSchema)) body: RegisterInput,
     @Req() req: RequestWithContext,
@@ -47,6 +70,7 @@ export class AuthController {
 
   @Post('auth/login')
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
   @HttpCode(HttpStatus.OK)
   async loginCustomer(
     @Body(new ZodValidationPipe(loginSchema)) body: LoginInput,
@@ -61,8 +85,19 @@ export class AuthController {
     return { data: result, meta: { correlationId: req.correlationId ?? '' } };
   }
 
+  @Get('auth/me')
+  @Realms('customer')
+  async meCustomer(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    const data = await this.authService.getSessionIdentity(user.userId, 'customer');
+    return { data, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
   @Post('auth/refresh')
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   async refreshCustomer(
     @Body(new ZodValidationPipe(refreshSchema)) body: { refreshToken?: string },
@@ -83,6 +118,67 @@ export class AuthController {
     });
     this.setSessionCookies(res, 'customer', result);
     return { data: result, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
+  @Post('auth/otp/send')
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @HttpCode(HttpStatus.OK)
+  async sendOtp(
+    @Body(new ZodValidationPipe(otpSendSchema)) body: OtpSendInput,
+    @Req() req: RequestWithContext,
+  ) {
+    const data = await this.authService.sendEmailOtp(body);
+    return { data, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
+  @Post('auth/otp/verify')
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 15 } })
+  @HttpCode(HttpStatus.OK)
+  async verifyOtp(
+    @Body(new ZodValidationPipe(otpVerifySchema)) body: OtpVerifyInput,
+    @Req() req: RequestWithContext,
+  ) {
+    const data = await this.authService.verifyEmailOtp(body);
+    return { data, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
+  @Post('auth/password/forgot')
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(
+    @Body(new ZodValidationPipe(forgotPasswordSchema)) body: ForgotPasswordInput,
+    @Req() req: RequestWithContext,
+  ) {
+    const data = await this.authService.forgotPassword(body);
+    return { data, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
+  @Post('auth/password/reset')
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(
+    @Body(new ZodValidationPipe(resetPasswordSchema)) body: ResetPasswordInput,
+    @Req() req: RequestWithContext,
+  ) {
+    const data = await this.authService.resetPassword(body);
+    return { data, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
+  @Post('auth/account/delete')
+  @Realms('customer')
+  @HttpCode(HttpStatus.OK)
+  async deleteAccount(
+    @Body(new ZodValidationPipe(deleteAccountSchema)) body: DeleteAccountInput,
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const data = await this.authService.requestAccountDeletion(user.userId, body);
+    this.clearSessionCookies(res, 'customer');
+    return { data };
   }
 
   @Post('auth/logout')
@@ -121,6 +217,7 @@ export class AuthController {
 
   @Post('admin/auth/login')
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @HttpCode(HttpStatus.OK)
   async loginAdmin(
     @Body(new ZodValidationPipe(loginSchema)) body: LoginInput,
@@ -142,8 +239,50 @@ export class AuthController {
     };
   }
 
+  @Get('admin/auth/me')
+  @Realms('admin')
+  async meAdmin(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    const data = await this.authService.getSessionIdentity(user.userId, 'admin', user.mfaVerified);
+    return { data, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
+  @Post('admin/auth/refresh')
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @HttpCode(HttpStatus.OK)
+  async refreshAdmin(
+    @Req() req: RequestWithContext,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const cookies = (req as RequestWithContext & { cookies?: Record<string, string> }).cookies ?? {};
+    const token = cookies[REALM_COOKIE_NAMES.admin.refresh];
+    if (!token) {
+      throw new UnauthorizedException({
+        code: ErrorCode.UNAUTHORIZED,
+        message: 'Admin refresh token missing',
+      });
+    }
+    const result = await this.authService.refreshSession(token, 'admin', {
+      ip: req.ip,
+      userAgent: req.header('user-agent'),
+    });
+    this.setSessionCookies(res, 'admin', result);
+    return {
+      data: {
+        user: result.user,
+        csrfToken: result.csrfToken,
+        expiresInSeconds: result.expiresInSeconds,
+      },
+      meta: { correlationId: req.correlationId ?? '' },
+    };
+  }
+
   @Post('admin/auth/mfa/verify')
   @Realms('admin')
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @HttpCode(HttpStatus.OK)
   async verifyAdminMfa(
     @Body(new ZodValidationPipe(adminMfaVerifySchema)) body: { code: string },
@@ -182,6 +321,7 @@ export class AuthController {
 
   @Post('advertiser/auth/register')
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   async registerAdvertiser(
     @Body(new ZodValidationPipe(advertiserRegisterSchema)) body: AdvertiserRegisterInput,
     @Req() req: RequestWithContext,
@@ -204,6 +344,7 @@ export class AuthController {
 
   @Post('advertiser/auth/login')
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 15 } })
   @HttpCode(HttpStatus.OK)
   async loginAdvertiser(
     @Body(new ZodValidationPipe(loginSchema)) body: LoginInput,
@@ -223,6 +364,58 @@ export class AuthController {
       },
       meta: { correlationId: req.correlationId ?? '' },
     };
+  }
+
+  @Get('advertiser/auth/me')
+  @Realms('advertiser')
+  async meAdvertiser(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    const data = await this.authService.getSessionIdentity(user.userId, 'advertiser');
+    return { data, meta: { correlationId: req.correlationId ?? '' } };
+  }
+
+  @Post('advertiser/auth/refresh')
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @HttpCode(HttpStatus.OK)
+  async refreshAdvertiser(
+    @Req() req: RequestWithContext,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const cookies = (req as RequestWithContext & { cookies?: Record<string, string> }).cookies ?? {};
+    const token = cookies[REALM_COOKIE_NAMES.advertiser.refresh];
+    if (!token) {
+      throw new UnauthorizedException({
+        code: ErrorCode.UNAUTHORIZED,
+        message: 'Advertiser refresh token missing',
+      });
+    }
+    const result = await this.authService.refreshSession(token, 'advertiser', {
+      ip: req.ip,
+      userAgent: req.header('user-agent'),
+    });
+    this.setSessionCookies(res, 'advertiser', result);
+    return {
+      data: {
+        user: result.user,
+        csrfToken: result.csrfToken,
+        expiresInSeconds: result.expiresInSeconds,
+      },
+      meta: { correlationId: req.correlationId ?? '' },
+    };
+  }
+
+  @Post('advertiser/auth/logout')
+  @Realms('advertiser')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async logoutAdvertiser(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.authService.logoutSession(user.sessionId);
+    this.clearSessionCookies(res, 'advertiser');
   }
 
   private setSessionCookies(res: Response, realm: AuthRealm, session: IssuedSessionResult): void {

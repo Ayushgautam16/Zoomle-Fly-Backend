@@ -1,6 +1,9 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   UnauthorizedException,
@@ -11,11 +14,17 @@ import {
   type AdminRole,
   type AdvertiserRegisterInput,
   type AuthRealm,
+  type DeleteAccountInput,
+  type ForgotPasswordInput,
   type LoginInput,
+  type OtpSendInput,
+  type OtpVerifyInput,
   type RegisterInput,
+  type ResetPasswordInput,
   type UserRole,
 } from '@zoomle/contracts';
 import {
+  constantTimeEquals,
   decryptSecret,
   generateOpaqueToken,
   hashPassword,
@@ -24,11 +33,16 @@ import {
   verifyPassword,
   verifyTotpCode,
 } from '@zoomle/security';
+import { EmailService } from '../../infra/email.service.js';
 import { AppConfigService, PrismaService } from '../../infra/infra.module.js';
 import { AuditService } from '../audit/audit.module.js';
 
 const ACCESS_TTL_SECONDS = 900; // 15 minutes
 const REFRESH_TTL_DAYS = 30;
+const OTP_TTL_MINUTES = 10;
+const RESET_TTL_MINUTES = 30;
+const MAX_MFA_ATTEMPTS = 5;
+const MFA_LOCKOUT_MINUTES = 15;
 
 export interface IssuedSessionResult {
   accessToken: string;
@@ -43,8 +57,10 @@ export interface IssuedSessionResult {
     realm: AuthRealm;
     preferredLanguage: string;
     themePreference: string;
+    emailVerified?: boolean;
     adminRole?: AdminRole;
     mfaVerified?: boolean;
+    approvalStatus?: string;
   };
 }
 
@@ -54,6 +70,7 @@ export class AuthService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AppConfigService) private readonly appConfig: AppConfigService,
     @Inject(AuditService) private readonly auditService: AuditService,
+    @Inject(EmailService) private readonly emailService: EmailService,
   ) {}
 
   async registerCustomer(
@@ -116,6 +133,7 @@ export class AuthService {
       displayName: created.profile?.displayName ?? input.displayName,
       preferredLanguage: created.preferredLanguage,
       themePreference: created.profile?.themePreference ?? 'system',
+      emailVerified: Boolean(created.emailVerifiedAt),
       ipInet: meta.ip,
       userAgent: meta.userAgent,
     });
@@ -155,10 +173,264 @@ export class AuthService {
       displayName: user.profile?.displayName ?? 'Zoomle User',
       preferredLanguage: user.preferredLanguage,
       themePreference: user.profile?.themePreference ?? 'system',
+      emailVerified: Boolean(user.emailVerifiedAt),
       deviceName: input.deviceName,
       ipInet: meta.ip,
       userAgent: meta.userAgent,
     });
+  }
+
+  async getSessionIdentity(userId: string, realm: AuthRealm, mfaVerified?: boolean) {
+    const user = await this.prisma.client.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        role: true,
+        preferredLanguage: true,
+        status: true,
+        profile: {
+          select: { handle: true, displayName: true, themePreference: true },
+        },
+        adminUser: {
+          select: { adminRole: true, mfaEnabled: true, isActive: true },
+        },
+        advertiserAccount: {
+          select: { businessName: true, countryCode: true, approvalStatus: true },
+        },
+      },
+    });
+    if (!user || user.status !== 'active') {
+      throw new UnauthorizedException({
+        code: ErrorCode.UNAUTHORIZED,
+        message: 'Session user is no longer active',
+      });
+    }
+    return {
+      id: user.id,
+      email: user.email,
+      emailVerified: Boolean(user.emailVerifiedAt),
+      handle: user.profile?.handle ?? 'user',
+      displayName: user.profile?.displayName ?? 'Zoomle User',
+      role: user.role,
+      realm,
+      preferredLanguage: user.preferredLanguage,
+      themePreference: user.profile?.themePreference ?? 'system',
+      ...(realm === 'admin' && user.adminUser
+        ? {
+            adminRole: user.adminUser.adminRole,
+            mfaEnabled: user.adminUser.mfaEnabled,
+            mfaVerified: Boolean(mfaVerified),
+          }
+        : {}),
+      ...(realm === 'advertiser' && user.advertiserAccount
+        ? {
+            businessName: user.advertiserAccount.businessName,
+            countryCode: user.advertiserAccount.countryCode,
+            approvalStatus: user.advertiserAccount.approvalStatus,
+          }
+        : {}),
+    };
+  }
+
+  async sendEmailOtp(input: OtpSendInput): Promise<{ sent: true; expiresInMinutes: number }> {
+    const target = input.email.trim().toLowerCase();
+    const user = await this.prisma.client.user.findFirst({
+      where: { email: target, status: 'active' },
+      select: { id: true },
+    });
+
+    // Always return consistent response to prevent email enumeration
+    if (!user) {
+      return { sent: true, expiresInMinutes: OTP_TTL_MINUTES };
+    }
+
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    const codeHash = sha256Hex(code);
+    const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60_000);
+
+    await this.prisma.client.otpVerification.create({
+      data: {
+        target,
+        channel: 'email',
+        purpose: input.purpose,
+        codeHash,
+        expiresAt,
+      },
+    });
+
+    await this.emailService.send({
+      to: target,
+      subject:
+        input.purpose === 'email_verify'
+          ? 'Zoomle Fly — Email Verification Code'
+          : 'Zoomle Fly — Password Reset Code',
+      text: `Your Zoomle Fly verification code is: ${code}\n\nThis code expires in ${OTP_TTL_MINUTES} minutes. If you did not request this, you can safely ignore this email.`,
+    });
+
+    return { sent: true, expiresInMinutes: OTP_TTL_MINUTES };
+  }
+
+  async verifyEmailOtp(input: OtpVerifyInput): Promise<{ verified: true }> {
+    const target = input.email.trim().toLowerCase();
+    const record = await this.prisma.client.otpVerification.findFirst({
+      where: {
+        target,
+        channel: 'email',
+        purpose: input.purpose,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!record) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_ERROR,
+        message: 'OTP code is invalid or expired',
+      });
+    }
+
+    if (record.attempts >= 5) {
+      throw new HttpException(
+        { code: ErrorCode.RATE_LIMITED, message: 'Maximum OTP verification attempts exceeded' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const isMatch = constantTimeEquals(record.codeHash, sha256Hex(input.code));
+    if (!isMatch) {
+      await this.prisma.client.otpVerification.update({
+        where: { id: record.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_ERROR,
+        message: 'Invalid OTP code',
+      });
+    }
+
+    await this.prisma.client.$transaction(async (tx) => {
+      const updated = await tx.otpVerification.updateMany({
+        where: { id: record.id, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      if (updated.count !== 1) {
+        throw new BadRequestException({
+          code: ErrorCode.VALIDATION_ERROR,
+          message: 'OTP code already consumed',
+        });
+      }
+      if (input.purpose === 'email_verify') {
+        await tx.user.updateMany({
+          where: { email: target },
+          data: { emailVerifiedAt: new Date() },
+        });
+      }
+    });
+
+    return { verified: true };
+  }
+
+  async forgotPassword(input: ForgotPasswordInput): Promise<{ sent: true }> {
+    const emailNorm = input.email.trim().toLowerCase();
+    const user = await this.prisma.client.user.findFirst({
+      where: { email: emailNorm, status: 'active' },
+      select: { id: true },
+    });
+
+    // Constant response to prevent user enumeration
+    if (!user) {
+      return { sent: true };
+    }
+
+    const rawToken = generateOpaqueToken(32);
+    const tokenHash = sha256Hex(rawToken);
+    const expiresAt = new Date(Date.now() + RESET_TTL_MINUTES * 60_000);
+
+    await this.prisma.client.passwordReset.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    await this.emailService.send({
+      to: emailNorm,
+      subject: 'Zoomle Fly — Password Reset Token',
+      text: `Use this single-use token to reset your Zoomle Fly password:\n\n${rawToken}\n\nThis token expires in ${RESET_TTL_MINUTES} minutes. If you did not request this, ignore this email.`,
+    });
+
+    return { sent: true };
+  }
+
+  async resetPassword(input: ResetPasswordInput): Promise<{ reset: true }> {
+    const tokenHash = sha256Hex(input.token);
+    const record = await this.prisma.client.passwordReset.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+
+    if (!record || record.usedAt || record.expiresAt <= new Date()) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_ERROR,
+        message: 'Reset token is invalid or expired',
+      });
+    }
+
+    const newHash = await hashPassword(input.newPassword);
+
+    await this.prisma.client.$transaction(async (tx) => {
+      const consumed = await tx.passwordReset.updateMany({
+        where: { id: record.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException({
+          code: ErrorCode.VALIDATION_ERROR,
+          message: 'Reset token has already been used',
+        });
+      }
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { passwordHash: newHash },
+      });
+      // Security: revoke all existing sessions on password reset
+      await tx.userSession.updateMany({
+        where: { userId: record.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+
+    return { reset: true };
+  }
+
+  async requestAccountDeletion(userId: string, input: DeleteAccountInput) {
+    const user = await this.prisma.client.user.findUnique({ where: { id: userId } });
+    if (!user || !user.passwordHash || !(await verifyPassword(user.passwordHash, input.password))) {
+      throw new UnauthorizedException({
+        code: ErrorCode.UNAUTHORIZED,
+        message: 'Password confirmation failed',
+      });
+    }
+
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          status: 'pending_deletion',
+          deletionRequestedAt: new Date(),
+        },
+      });
+      await tx.userSession.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+
+    return { status: 'pending_deletion', gracePeriodDays: 30 };
   }
 
   async loginAdmin(
@@ -237,13 +509,58 @@ export class AuthService {
       });
     }
 
+    if (admin.mfaLockedUntil && admin.mfaLockedUntil > new Date()) {
+      throw new HttpException(
+        {
+          code: ErrorCode.MFA_LOCKED,
+          message: 'Admin MFA temporarily locked due to repeated invalid attempts',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const secret = decryptSecret(admin.totpSecretEnc, this.appConfig.config.DATA_ENCRYPTION_KEY);
     if (!verifyTotpCode(secret, code)) {
+      const nextAttempts = admin.mfaFailedAttempts + 1;
+      const shouldLock = nextAttempts >= MAX_MFA_ATTEMPTS;
+      await this.prisma.client.adminUser.update({
+        where: { id: admin.id },
+        data: {
+          mfaFailedAttempts: shouldLock ? MAX_MFA_ATTEMPTS : nextAttempts,
+          mfaLockedUntil: shouldLock ? new Date(Date.now() + MFA_LOCKOUT_MINUTES * 60_000) : null,
+        },
+      });
+      if (shouldLock) {
+        await this.auditService.record({
+          actorUserId: userId,
+          action: 'admin.auth.mfa_locked',
+          targetType: 'admin_user',
+          targetId: admin.id,
+          metadata: { lockoutMinutes: MFA_LOCKOUT_MINUTES },
+          ipInet: meta.ip,
+        });
+      }
       throw new UnauthorizedException({
         code: ErrorCode.UNAUTHORIZED,
         message: 'Invalid MFA verification code',
       });
     }
+
+    const now = new Date();
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.adminUser.update({
+        where: { id: admin.id },
+        data: {
+          mfaEnabled: true,
+          mfaFailedAttempts: 0,
+          mfaLockedUntil: null,
+        },
+      });
+      await tx.userSession.updateMany({
+        where: { id: sessionId, userId, revokedAt: null },
+        data: { mfaVerifiedAt: now },
+      });
+    });
 
     const accessToken = signAccessToken(
       {
@@ -312,7 +629,7 @@ export class AuthService {
           },
         },
       },
-      include: { profile: true },
+      include: { profile: true, advertiserAccount: true },
     });
 
     return this.issueSession({
@@ -323,6 +640,7 @@ export class AuthService {
       displayName: created.profile?.displayName ?? input.displayName,
       preferredLanguage: created.preferredLanguage,
       themePreference: created.profile?.themePreference ?? 'light',
+      approvalStatus: created.advertiserAccount?.approvalStatus ?? 'pending',
       ipInet: meta.ip,
       userAgent: meta.userAgent,
     });
@@ -365,6 +683,7 @@ export class AuthService {
       displayName: user.profile?.displayName ?? user.advertiserAccount.businessName,
       preferredLanguage: user.preferredLanguage,
       themePreference: user.profile?.themePreference ?? 'light',
+      approvalStatus: user.advertiserAccount.approvalStatus,
       deviceName: input.deviceName,
       ipInet: meta.ip,
       userAgent: meta.userAgent,
@@ -381,7 +700,7 @@ export class AuthService {
       where: { refreshTokenHash: tokenHash },
       include: {
         user: {
-          include: { profile: true, adminUser: true },
+          include: { profile: true, adminUser: true, advertiserAccount: true },
         },
       },
     });
@@ -390,22 +709,6 @@ export class AuthService {
       throw new UnauthorizedException({
         code: ErrorCode.UNAUTHORIZED,
         message: 'Invalid refresh token',
-      });
-    }
-
-    // Reuse detection: revoked refresh token presented again -> revoke entire family!
-    if (existing.revokedAt) {
-      await this.prisma.client.userSession.updateMany({
-        where: { tokenFamily: existing.tokenFamily, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-      this.appConfig.logger.warn(
-        { userId: existing.userId, tokenFamily: existing.tokenFamily, realm: expectedRealm },
-        'Refresh token reuse detected; revoked entire session family',
-      );
-      throw new UnauthorizedException({
-        code: ErrorCode.TOKEN_REUSE_DETECTED,
-        message: 'Refresh token reuse detected; all sessions in family revoked',
       });
     }
 
@@ -423,12 +726,23 @@ export class AuthService {
       });
     }
 
+    // Atomic conditional rotation inside transaction prevents TOCTOU race conditions
     const newRefreshToken = generateOpaqueToken(48);
     const newSession = await this.prisma.client.$transaction(async (tx) => {
-      await tx.userSession.update({
-        where: { id: existing.id },
+      const revoked = await tx.userSession.updateMany({
+        where: { id: existing.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+
+      if (revoked.count !== 1) {
+        // Reuse or concurrent refresh detected -> revoke entire token family immediately
+        await tx.userSession.updateMany({
+          where: { tokenFamily: existing.tokenFamily, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        return null;
+      }
+
       return tx.userSession.create({
         data: {
           userId: existing.userId,
@@ -438,14 +752,29 @@ export class AuthService {
           deviceName: existing.deviceName,
           ipInet: meta.ip ?? existing.ipInet,
           userAgent: meta.userAgent ?? existing.userAgent,
+          mfaVerifiedAt: existing.mfaVerifiedAt,
           expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 86_400_000),
         },
       });
     });
 
+    if (!newSession) {
+      this.appConfig.logger.warn(
+        { userId: existing.userId, tokenFamily: existing.tokenFamily, realm: expectedRealm },
+        'Refresh token reuse or concurrent race detected; revoked entire session family',
+      );
+      throw new UnauthorizedException({
+        code: ErrorCode.TOKEN_REUSE_DETECTED,
+        message: 'Refresh token reuse detected; all sessions in family revoked',
+      });
+    }
+
     const role = existing.user.role as UserRole;
     const adminRole = existing.user.adminUser?.adminRole as AdminRole | undefined;
-    const mfaVerified = expectedRealm === 'admin' ? !existing.user.adminUser?.mfaEnabled : undefined;
+    const mfaVerified =
+      expectedRealm === 'admin'
+        ? Boolean(existing.mfaVerifiedAt) || !existing.user.adminUser?.mfaEnabled
+        : undefined;
 
     const accessToken = signAccessToken(
       {
@@ -473,8 +802,10 @@ export class AuthService {
         realm: expectedRealm,
         preferredLanguage: existing.user.preferredLanguage,
         themePreference: existing.user.profile?.themePreference ?? 'system',
+        emailVerified: Boolean(existing.user.emailVerifiedAt),
         adminRole,
         mfaVerified,
+        approvalStatus: existing.user.advertiserAccount?.approvalStatus,
       },
     };
   }
@@ -516,8 +847,10 @@ export class AuthService {
     displayName: string;
     preferredLanguage: string;
     themePreference: string;
+    emailVerified?: boolean;
     adminRole?: AdminRole;
     mfaVerified?: boolean;
+    approvalStatus?: string;
     deviceName?: string;
     ipInet?: string;
     userAgent?: string;
@@ -534,6 +867,7 @@ export class AuthService {
         deviceName: params.deviceName ?? null,
         ipInet: params.ipInet ?? null,
         userAgent: params.userAgent ?? null,
+        mfaVerifiedAt: params.mfaVerified ? new Date() : null,
         expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 86_400_000),
       },
     });
@@ -564,8 +898,10 @@ export class AuthService {
         realm: params.realm,
         preferredLanguage: params.preferredLanguage,
         themePreference: params.themePreference,
+        emailVerified: params.emailVerified,
         adminRole: params.adminRole,
         mfaVerified: params.mfaVerified,
+        approvalStatus: params.approvalStatus,
       },
     };
   }
