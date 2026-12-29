@@ -1,7 +1,7 @@
 # Zoomle Fly — Feature Traceability Matrix & Quotation Reconciliation
 
-**Document Status**: Phase 1 Engineering & Contractual Traceability Specification  
-**Primary Authority**: `Zoomle_Fly_Revised_Quotation_Patkar_Infotech.pdf` (26 pages, 10 Dec 2026 — ₹3,80,000, ~187 requirement points)  
+**Document Status**: Phase 1 Engineering & Contractual Traceability Specification *(Live Implementation & Verification Snapshot added 2026-12-29 — see Section 5 below)*  
+**Primary Authority**: `Zoomle_Fly_Revised_Quotation_Patkar_Infotech.pdf` (26 pages, 10 Dec 2026 — ₹3,80,000, ~187 requirement points) *(Note: original PDFs missing from `~/Downloads/` as of 2026-12-29; preserved baseline in `docs/reference/`)*  
 **Historical Baseline**: `Patkar_Infotech_Package6_Agreement.pdf` (10 pages — ₹5,00,000, 190 requirement points)  
 **Engineering Spec**: `REQUIREMENTS_SPECIFICATION.md` (85 unique Requirement IDs: `AUTH-01`–`MOD-08`)
 
@@ -192,3 +192,25 @@ This matrix provides **100% granular traceability** without merging or omitting 
 | `MOD-06` | Separated India (`INR`) & Nepal (`NPR`) Payment Ledgers, IAP Logs & Refund Execution | p.15 §30 (Payment & Subscription Mgmt); p.8 §12–13 | p.4 §8 (Payment, Revenue Mgmt) | Admin (Non-counted §30) | `payment_orders`, `currency_ledgers`, `iap_receipts` | `AdminModule`: `GET /admin/payments/ledgers` | Super Admin (`ADM02`, `ADM07`) | Integration (`FINANCE_ADMIN` RBAC + `SEC-PAY-05`) |
 | `MOD-07` | Platform Settings (EN/HI/NE templates, Legal copy, Branding, Dalle AI quotas, Admin RBAC) | p.16 §30 (Platform Settings — 9 bullets) | p.4 §8 (Platform Settings) | Admin (Non-counted §30) | `system_settings`, `localized_system_templates`, `ai_usage_quotas` | `AdminModule`: `/admin/settings*` | Super Admin (`ADM08`) | Integration (`SUPER_ADMIN` only + Last-Admin guard) |
 | `MOD-08` | Immutable Security/Admin Audit Logs, Transactional Outbox & BullMQ DLQ Replay | p.16 §30 (Audit logs); p.17 §33–34 (Administrative activity records, audit logs) | p.5 §10 (Audit Logs) | Admin/Sec (Non-counted) | `admin_audit_logs`, `outbox_events`, `dead_letter_jobs` | `AdminModule`: `GET /admin/audit-logs`, `GET /admin/dlq`, `POST /admin/dlq/:id/replay` | Super Admin (`ADM01`, `ADM08`) | Integration (append-only audit + DLQ replay test) |
+
+
+---
+
+## 5. Stabilization Implementation & Verification Evidence Snapshot (2026-12-29)
+
+*Reflects actual live code and executed verification evidence — unsupported claims removed.*
+
+| Requirement Group | Req IDs | DB / Backend Evidence | UI Evidence | Verification Status (2026-12-29) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Core Auth & Sessions** | `AUTH-01`, `AUTH-03`–`09`, `AUTH-11`–`12` | `auth` (22 eps), Argon2id, atomic refresh rotation, Redis throttler, Admin MFA lockout, Mailpit SMTP OTP/reset, account deletion | Customer Web (`/login`, `/register`, `/verify-email`, `/forgot-password`), Super Admin (`/login`), Advertiser (`/login`), Mobile (`/login`, `/register`) | **VERIFIED** (`security.spec.ts` 5/5 + `foundation.spec.ts` 3/3 PASS) |
+| **OAuth (Google / Apple)** | `AUTH-02` | `user_auth_identities` table only | Missing | **NOT IMPLEMENTED** (Client OAuth/Apple creds pending) |
+| **Profiles, Privacy, Safety** | `PROF-01`–`05`, `PROF-08`–`09` | `users` (12 eps), `reports` (3 eps), `notifications` (3 eps), bidir block, mute, RLS | Web (`/profile`, `/u/[handle]`, `/settings`, `/notifications`), Mobile (`profile`) | **PARTIAL / CORE VERIFIED** (FCM/APNs push & Outbox dispatcher pending) |
+| **Social Graph, Feed, Posts, Threads** | `SOC-01`, `FEED-01`–`03`, `POST-01`–`07` | `social` (9 eps), `posts` (14 eps), `media` (2 eps local store), disabled ad slots `[5,10]`, thread root/order | Web (`/`, `/post/[id]`), Mobile (`index`, `create`) | **VERIFIED CORE** (`phase4-lifecycle.spec.ts` 2/2 PASS; S3/R2 & media picker UI pending) |
+| **Stories (24h)** | `STRY-01`–`02` | `stories` (4 eps), `stories`/`story_views` | Web `/explore` list only | **PARTIAL** (`phases5-24-ecosystem.spec.ts` PASS; expiry cron & viewer UI pending) |
+| **Reels, Videos & Channels** | `REEL-01`, `VID-01`–`02`, `CHAN-01` | `video` (7 eps), `channels`/`videos`/`video_watch_history` | Web `/explore` list, Mobile `reels` list | **PARTIAL** (FFmpeg/HLS pipeline & player UI pending) |
+| **1:1 Messaging & Lock** | `MSG-01`–`08` | `messaging` (6 REST eps), Argon2id PIN lock, **RLS policies fixed & live-verified** | Web `/messages` (REST) | **PARTIAL** (No Socket.IO gateway, Redis adapter, or mobile chat UI) |
+| **Communities, LMS, Events, Challenges** | `COMM-01`–`02`, `LMS-01`–`02`, `EVT-01`–`03`, `PZL-01`–`02` | `communities` (6 eps), `lms` (6 eps), `events` (4 eps, atomic SQL capacity), `challenges` (5 eps, hidden answer keys) | Web `/explore` read-only lists; Mobile `communities` list/join | **PARTIAL** (Full interactive detail/enrollment/quiz/role UIs pending) |
+| **Dalle Text AI** | `AI-01`–`03` | `ai` (3 eps), honest HTTP `503` without key, **`dalle_messages` RLS policies fixed & live-verified** | Web `/explore` prompt shell | **GATED / BLOCKED** (No live LLM key/SDK) |
+| **EN / HI / NE Localization** | `I18N-01` | `preferred_language` CHECK + DB persistence | Web & Mobile Phase 3 core keys | **PARTIAL** (Full Phase 4–17 keys + client review pending) |
+| **Payments, Subscriptions, Custom Ads, AdMob** | `PAY-01`–`02`, `SUB-01`–`03`, `CAD-01`–`03`, `ADM-01`–`07` | `monetization` (11 eps), immutable `financial_transactions` trigger, advertiser campaign CRUD + dedup events, reward session table | Advertiser Web (`/`, `/login`), Super Admin campaign/finance panels | **PARTIAL / EXTERNAL BLOCKER** (Payment webhooks, Play/StoreKit, AdMob SDK & SSV ECDSA missing) |
+| **Super Admin & Audit** | `MOD-01`–`08` | `admin` (8 eps), `audit` (1 ep), immutable `admin_audit_logs` trigger | Super Admin (`/login` + `/`) | **PARTIAL** (Remaining module CRUD tabs pending) |

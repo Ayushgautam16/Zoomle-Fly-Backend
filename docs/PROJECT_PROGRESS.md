@@ -1,26 +1,51 @@
 # Zoomle Fly — Project Progress Tracker
 
-**Last Updated**: 2026-12-23  
-**Current Phase**: **Phase 4 Complete — Pushed & Ready for Phase 5**  
-**Governing Contract**: Revised ₹3,80,000 Quotation (10 Dec 2026, ~187 Requirement Points, 80–110 Days)
+**Last Updated**: 2026-12-29 *(Post-Audit Stabilization)*  
+**Workspace**: `/Users/ayush/Documents/Zoomlefly` *(Master Spec notes `~/Documents/Zoomle-Fly`)*  
+**Governing Scope**: Revised ₹3,80,000 Quotation (`10 Dec 2026`, ~187 requirement points, 80–110 days) *(Original PDFs missing from `~/Downloads/`; derived from preserved `docs/reference/` & Phase 1 docs)*  
+**Current Weighted Progress**:
+- **Development Completion**: **`54.59%`** *(was `53.44%`)*
+- **Verified Functional Completion**: **`46.48%`** *(was `39.28%`)*
+- **Production Readiness Estimate**: **`22.00%`** *(was `18.00%`)*
 
 ---
 
-## 1. Phase Status Overview
+## 1. Phase Status Overview (Canonical Phases 0–24)
 
-| Phase | Milestone Name | Status | Verification Summary |
-| :---: | :--- | :---: | :--- |
-| **0** | Workspace Audit & Scope Lock | **DONE** | Audited `/Users/ayush/Documents/Zoomlefly`, GitHub remotes, quotation PDFs (`₹3.80L`), and local Mac tooling |
-| **1** | Master Engineering Documentation | **DONE** | **107 canonical docs** in `Zoomle-Fly-Backend/docs/` + Web/Mobile integration guides + Stitch Light/Dark refs |
-| **2** | Monorepo & Infrastructure Bootstrap | **DONE** | Docker Compose (`postgres`, `redis`, `seaweedfs`, `mailpit`), Prisma 7, NestJS v12, Next.js v16, Expo SDK 58, Gitleaks, CI |
-| **3** | P0 Security, Identity, Profiles, Privacy & EN/HI/NE | **DONE** | Backend & Web CVEs → 0; atomic refresh rotation; Redis throttler; Admin MFA lockout; RLS + immutable audit trigger; ESLint 9; real SMTP OTP/reset, profiles, privacy, blocks/mutes, reports |
-| **4** | Social Graph, Home Feed, Posts, Media, Comments, Reposts, Threads & Moderation | **DONE** | Isolated Docker PG port `5439`; fixed circular DI in `EmailService`; **22 app tables** (13 RLS); **76 REST endpoints**; live Social Graph, Feed (cursor + Redis cache + disabled ad slot markers), Magic-byte validated media upload, Posts/Threads/Likes/Comments/Replies/Reposts/Notifications, Super Admin post/comment/user moderation; Customer Web, Super Admin & Mobile wired; **5/5 unit + 5/5 live integration lifecycle tests PASS** |
-| **5–24** | Stories, Video/HLS/Reels/Channels, Messaging, Ecosystem, Monetization, Mobile & Launch | **NOT STARTED** | Sequential gated execution per `PHASE_WISE_EXECUTION_PLAN.md` |
+| Phase | Milestone Name | Status | Est. % | Evidence Summary |
+| :---: | :--- | :---: | :---: | :--- |
+| **0** | Workspace Audit & Scope Lock | **COMPLETE** | 100% | `docs/reference/PHASE_0_AUDIT.md`, `MASTER_SPECIFICATION.md`. *(Original PDFs missing from `Downloads/`.)* |
+| **1** | Master Engineering Documentation | **COMPLETE** | 96% | `107` backend docs, `OPENAPI_SPEC.yaml` (3.1.0, `112` paths / `136` ops), `DATABASE_SCHEMA.md` (`80` logical tables), `FEATURE_TRACEABILITY_MATRIX.md` (85 Req IDs). |
+| **2** | Monorepo & Infrastructure Bootstrap | **COMPLETE** | 95% | 3 repos, Docker Compose (`postgres:5439`, `redis:6379`, `seaweedfs:9000`, `mailpit:1025/8025` — all 4 **healthy**), CI + Gitleaks, ESLint 9, Stitch Light/Dark tokens. |
+| **3** | Identity, Auth, Profiles & Localization | **MOSTLY COMPLETE** | 85% | `auth` (22 eps), `users` (12 eps), `reports` (3 eps), Mailpit SMTP OTP/reset, atomic refresh rotation, Admin MFA lockout, EN/HI/NE switcher & DB persistence; live `foundation.spec.ts` **3/3 PASS**. Pending: OAuth, SMS OTP, full Devanagari key coverage. |
+| **4** | Social Graph, Feed & Text/Image Posts | **MOSTLY COMPLETE** | 85% | `social` (9 eps), `posts` (14 eps), `notifications` (3 eps), `media` (2 eps magic-byte local store); live `phase4-lifecycle.spec.ts` **2/2 PASS**; Web (`/`, `/post/[id]`, `/notifications`), Mobile (`index`, `create`), Admin moderation. Pending: S3/R2 storage, full media picker UI. |
+| **5** | Media Pipeline & 24h Stories | **PARTIAL** | 40% | `stories` (4 eps) + `stories`/`story_views` tables verified in `phases5-24-ecosystem.spec.ts`. Pending: `@aws-sdk/client-s3` presigned uploads, FFmpeg `media-worker`, local `ffmpeg`, 24h cleanup cron, Stories viewer UI. |
+| **6** | Reels, Long Video & Channels | **PARTIAL** | 40% | `channels`/`videos`/`video_watch_history` + `video` (7 eps) + Mobile `reels` list. Pending: HLS transcoding, adaptive player, thumbnails, channel UI. |
+| **7** | Notifications & Outbox Event Bus | **PARTIAL** | 45% | `notifications` (3 eps) + `outbox_events` + Web `/notifications`. Pending: outbox poller → BullMQ dispatcher, FCM/APNs push. |
+| **8** | 1-to-1 Messaging & Messaging Lock | **PARTIAL** | 50% | `conversations`/`messages` + 6 REST eps (idempotency, block check, Argon2id PIN lock) + Web `/messages` + **RLS policies fixed & live-verified**. Pending: **Socket.IO WebSocket gateway**, Redis adapter, mobile chat UI. |
+| **9** | Communities & Moderation | **PARTIAL** | 45% | `communities`/`community_members`/`community_posts` + 6 eps + Mobile `communities` tab. Pending: join-request UI, role mgmt endpoints/UI, Admin community tab. |
+| **10** | LMS (Courses, Lessons & Achievements) | **PARTIAL** | 40% | `courses`/`course_lessons`/`course_enrollments`/`lesson_progress` + 6 eps (premium gating). Pending: Sections, achievement badges, full viewer/instructor UI. |
+| **11** | Events & Atomic Capacity Engine | **PARTIAL** | 45% | `events`/`event_registrations` + 4 eps (atomic `registered_count < capacity` SQL). Pending: attendee UI, notifications, event reports. |
+| **12** | Puzzles, Tasks, Quizzes (14A) & Dalle AI | **PARTIAL** | 42% | `challenges` (5 eps, answer key hidden server-side) + `ai/dalle` (3 eps, honest `503` without key) + **`dalle_messages` RLS policies fixed & live-verified**. Pending: live LLM adapter, leaderboard, interactive Quiz/Dalle UI. |
+| **13** | India & Nepal Payment Gateways | **PARTIAL / BLOCKED** | 25% | `payment_orders` + immutable `financial_transactions` (`trg_financial_txns_immutable`) + `POST /payments/orders`. Pending: Razorpay/Cashfree/eSewa/Khalti adapters, webhooks, KYC/creds. |
+| **14** | Subscriptions & Mobile IAP | **PARTIAL / BLOCKED** | 20% | `subscription_plans`/`subscription_entitlements` + 2 read eps. Pending: Play Billing / StoreKit 2 verification, RTDN/ASSN, checkout UI, pricing approval. |
+| **15** | Custom Ads & Advertiser Dashboard | **PARTIAL** | 50% | `ad_campaigns`/`ad_events` + Advertiser auth/create/list + dedup events + Admin approve/reject + Advertiser Web. Pending: creative uploads, targeting UI, pause/complete, invoices/analytics. |
+| **16** | Google AdMob & Rewarded SSV Engine | **PARTIAL / BLOCKED** | 25% | `admob_reward_sessions`/`admob_reward_transactions`/`ad_free_reels_entitlements` + session eps + test IDs in `app.config.ts`. Pending: SSV ECDSA verifier endpoint, Reporting API, client AdMob account & tier confirmation. |
+| **17** | Super Admin Panel Completion | **PARTIAL** | 55% | Live MFA console: Users, Posts, Reports, Ad Campaigns, INR/NPR Finance summary, Audit Logs. Pending: Video/Channel/Community/LMS/Event/Challenge/AdMob/Sub/AI/i18n/Role tabs. |
+| **18** | Mobile Core & Social Parity | **PARTIAL** | 32% | Expo SDK 58 live screens (`login`, `register`, `index`, `create`, `reels`, `communities`, `profile`). Pending: Stories, Video player, Chat/Lock, LMS, Events, Quizzes, Dalle AI, Subscriptions. |
+| **19** | Mobile Monetization & Native Modules | **NOT STARTED** | 5% | Test AdMob App IDs only. Pending: `react-native-google-mobile-ads`, `expo-iap`, push, deep links. |
+| **20** | Security Audit, Concurrency & Load Testing | **PARTIAL** | 55% | 0 Gitleaks leaks, 0 Backend/Web CVEs, **7/9 Mobile CVEs resolved** (both HIGH `node-forge` fixed via `1.5.0`; 2 moderate `minimatch` remain upstream), **all 20 RLS tables have active policies & live non-superuser isolation verified**. Pending: k6 load tests, dedicated non-owner prod DB role. |
+| **21** | End-to-End QA & 40-Item AdMob Matrix | **NOT STARTED** | 0% | Zero Playwright/mobile E2E or 40-item AdMob runs. |
+| **22** | Production Deployment & Observability | **NOT STARTED** | 10% | Dockerfiles & CI only. Pending: prod cloud infra, IaC, WAF/TLS, OTel, backups. |
+| **23** | Android & iOS Store Builds & Submission | **NOT STARTED / BLOCKED** | 5% | `eas.json` ready. Pending: `JDK 17`, full `Xcode`, `CocoaPods`, `eas-cli`, store accounts. |
+| **24** | Launch Verification & 90-Day Support Handover | **NOT STARTED** | 0% | Blocked by Phases 5–23. |
 
 ---
 
-## 2. Phase 4 Verification Snapshot (2026-12-23)
+## 2. Post-Audit Stabilization Verification Snapshot (2026-12-29)
 
-- **Backend**: `pnpm build` PASS · `pnpm typecheck` PASS · `pnpm lint` (ESLint 9) PASS · Unit `5/5` PASS · Integration/Lifecycle `5/5` PASS (PG `5439` + Redis `6379`) · `gitleaks` `0` leaks · `pnpm audit --prod` **0 vulnerabilities**.
-- **Web**: `pnpm typecheck` PASS · `pnpm lint` (ESLint 9) PASS · `pnpm build` PASS (3 Next.js v16 apps) · `gitleaks` `0` leaks · `pnpm audit --prod` **0 vulnerabilities**.
-- **Mobile**: `pnpm typecheck` PASS · `pnpm lint` (ESLint 9) PASS · `npx expo config --type public` PASS · `gitleaks` `0` leaks · 3 transitive Expo advisories noted upstream.
+- **Local Infra**: Colima + Docker healthy (`zoomle-postgres:5439`, `zoomle-redis:6379`, `zoomle-s3:9000`, `zoomle-mailpit:1025/8025`).
+- **Database**: `prisma validate` PASS · `prisma migrate deploy` applied `20261229235000_fix_missing_rls_policies_messages_dalle` (**5 migrations up to date**) · **20/20 RLS tables have active policies** · non-superuser RLS isolation probe **PASS** (rolled back cleanly).
+- **Backend**: `typecheck` PASS · `lint` PASS · unit `5/5` PASS · live integration `3/3 files (7/7 tests)` PASS · `pnpm audit --prod` **0 vulnerabilities** · `gitleaks` **0 leaks**.
+- **Web**: `typecheck` PASS · `lint` PASS · `pnpm build` (Next.js `16.5.1`, 3 apps) PASS · `pnpm audit --prod` **0 vulnerabilities** · `gitleaks` **0 leaks**.
+- **Mobile**: `typecheck` PASS · `lint` PASS · `expo config --type public` PASS · `pnpm audit --prod` **2 moderate remaining** (down from 9; all 7 `node-forge` fixed via `pnpm-workspace.yaml` override `>=1.5.0 <2.0.0`) · `gitleaks` **0 leaks**.

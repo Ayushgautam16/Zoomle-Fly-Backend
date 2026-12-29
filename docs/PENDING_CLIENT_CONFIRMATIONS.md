@@ -2,8 +2,9 @@
 
 > **IMPORTANT GOVERNANCE NOTICE**: All **Recommended Technical Defaults** and sandbox values documented in this register are **engineering proposals ONLY and are NOT client-approved**. Engineering proceeds in sandbox/staging behind environment variables and database configuration tables (`system_settings`, `admob_config`, `subscription_plans`, `.env`) until **Mr. Lokesh Rawal (Client)** or the designated owner provides explicit written confirmation.
 
-**Document Status**: Phase 1 Register (All 58 Confirmation Items — Organized into Phase 1 Section 28 Timeline Groups)  
-**Scope Authority**: Revised ₹3,80,000 Quotation (`Zoomle_Fly_Revised_Quotation_Patkar_Infotech.pdf`, 10 Dec 2026)
+**Document Status**: Phase 1 Register — Reviewed during 2026-12-29 Stabilization (All 58 Confirmation Items Pending Written Client Approval)  
+**Scope Authority**: Revised ₹3,80,000 Quotation (`Zoomle_Fly_Revised_Quotation_Patkar_Infotech.pdf`, 10 Dec 2026)  
+**Source Availability Note (2026-12-29)**: The 3 original PDFs previously located under `/Users/ayush/Downloads/` were not found on disk during the 2026-12-29 audit/stabilization. Re-archive copies into `docs/reference/` when provided by the client; do not invent or drop contractual items.
 
 ---
 
