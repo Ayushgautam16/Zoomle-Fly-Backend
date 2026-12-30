@@ -203,6 +203,7 @@ export class MediaController {
     const file = await this.mediaService.resolveAuthorizedFile(id, viewerId);
 
     res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader(
       'Cache-Control',
