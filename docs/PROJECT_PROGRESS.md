@@ -49,3 +49,15 @@
 - **Backend**: `typecheck` PASS · `lint` PASS · unit `5/5` PASS · live integration `3/3 files (7/7 tests)` PASS · `pnpm audit --prod` **0 vulnerabilities** · `gitleaks` **0 leaks**.
 - **Web**: `typecheck` PASS · `lint` PASS · `pnpm build` (Next.js `16.5.1`, 3 apps) PASS · `pnpm audit --prod` **0 vulnerabilities** · `gitleaks` **0 leaks**.
 - **Mobile**: `typecheck` PASS · `lint` PASS · `expo config --type public` PASS · `pnpm audit --prod` **2 moderate remaining** (down from 9; all 7 `node-forge` fixed via `pnpm-workspace.yaml` override `>=1.5.0 <2.0.0`) · `gitleaks` **0 leaks**.
+
+---
+
+## UAT Delivery Milestone (30 December 2026)
+
+- Brand finalized as **Zoomlefly** (no space) with **Zora AI** assistant naming and exact original `Logo-vector.svg` mark across Mobile, Customer Web, Super Admin, Advertiser Dashboard, Android launcher icons, Light/Dark splash screens, and UAT PDF guide.
+- Pure monochrome Light (`#FFFFFF`) & OLED Dark (`#000000`) theme applied consistently across Web & Mobile.
+- Standalone Metro-independent ARM64 release APK built and verified live on `small_phone` (`Zoomlefly-UAT-v1.0.apk`, `35,434,878 bytes`, SHA-256 `b082566854ecfe39a3315a9c2acdbf59b23b3ec477cd27cef3c9be41509f4375`).
+- Full `CLIENT_UAT_DELIVERY/` package assembled: APK + checksum, `Zoomlefly_Mobile_Demo.mp4`, `Zoomlefly_Admin_Demo.mp4`, 2-page `Zoomlefly_UAT_Testing_Guide.pdf`, 39 verified screenshots, and zero-secret handover docs (`gitleaks` clean across all 3 repos + delivery folder).
+- Media header fix committed (`0805329`): `Cross-Origin-Resource-Policy: cross-origin` strictly on media streaming responses.
+- Repos synchronized on `origin/main`: Backend `0805329`, Web `5b92b93`, Mobile `547ee5c`.
+- External blockers unchanged: public HTTPS UAT VPS/domain, live AI/payment/AdMob/IAP/FCM keys, private release keystore, and full Xcode/CocoaPods for iOS.
