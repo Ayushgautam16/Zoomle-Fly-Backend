@@ -132,8 +132,17 @@ async function main() {
     DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY ?? '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   });
 
-  const demoPassword = process.env.DEMO_USER_PASSWORD ?? `ZfDemo!${crypto.randomBytes(6).toString('hex')}`;
-  const adminTotpSecret = process.env.DEMO_ADMIN_TOTP_SECRET ?? generateTotpSecret();
+  const credsOut = '/Users/ayush/Documents/Zoomlefly/uat-development/.demo-credentials.local.json';
+  let savedCreds: { demoPassword?: string; adminTotpSecret?: string } = {};
+  try {
+    savedCreds = JSON.parse(await fs.readFile(credsOut, 'utf8')) as { demoPassword?: string; adminTotpSecret?: string };
+  } catch {
+    // First run — generate fresh random demo credentials
+  }
+  const demoPassword =
+    process.env.DEMO_USER_PASSWORD ?? savedCreds.demoPassword ?? `ZfDemo!${crypto.randomBytes(6).toString('hex')}`;
+  const adminTotpSecret =
+    process.env.DEMO_ADMIN_TOTP_SECRET ?? savedCreds.adminTotpSecret ?? generateTotpSecret();
   const passwordHash = await hashPassword(demoPassword);
   const { prisma, pool } = createPrismaClient(config.DATABASE_URL);
 
@@ -209,6 +218,13 @@ async function main() {
       const id = detUuid(`user:${u.handle}`);
       const existing = await prisma.user.findUnique({ where: { email: u.email } });
       if (existing) {
+        await prisma.user.update({ where: { id: existing.id }, data: { passwordHash } });
+        if (u.adminRole) {
+          await prisma.adminUser.updateMany({
+            where: { userId: existing.id },
+            data: { totpSecretEnc: encryptSecret(adminTotpSecret, config.DATA_ENCRYPTION_KEY), mfaEnabled: true, isActive: true },
+          });
+        }
         userIds.set(u.handle, existing.id);
         continue;
       }
@@ -736,7 +752,6 @@ async function main() {
     }
 
     // Save local-only gitignored credentials reference outside repo (NEVER printed in reports)
-    const credsOut = '/Users/ayush/Documents/Zoomlefly/uat-development/.demo-credentials.local.json';
     await fs.writeFile(
       credsOut,
       JSON.stringify(
