@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { Throttle } from '@nestjs/throttler';
 import { ErrorCode } from '@zoomle/contracts';
 import { verifyAccessToken } from '@zoomle/security';
 import { CurrentUser, Public, REALM_COOKIE_NAMES, Realms } from '../../common/auth.guards.js';
@@ -177,6 +178,7 @@ export class MediaController {
 
   @Get(':id')
   @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 1200 } })
   async serve(
     @Param('id') id: string,
     @Headers('range') range: string | undefined,
