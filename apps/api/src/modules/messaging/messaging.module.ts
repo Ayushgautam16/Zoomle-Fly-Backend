@@ -363,5 +363,7 @@ export class MessagingController {
   }
 }
 
-@Module({ controllers: [MessagingController] })
+import { MessagingGateway } from './messaging.gateway.js';
+
+@Module({ controllers: [MessagingController], providers: [MessagingGateway] })
 export class MessagingModule {}
