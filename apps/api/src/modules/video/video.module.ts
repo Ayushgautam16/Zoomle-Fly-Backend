@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -10,6 +11,7 @@ import {
   Module,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -20,10 +22,17 @@ import type { RequestWithContext } from '../../common/correlation.middleware.js'
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { PrismaService } from '../../infra/infra.module.js';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const createChannelSchema = z.object({
   handle: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_]+$/),
   name: z.string().trim().min(2).max(100),
   description: z.string().trim().max(1000).optional(),
+});
+
+const updateChannelSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  description: z.string().trim().max(1000).nullable().optional(),
 });
 
 const createVideoSchema = z.object({
@@ -73,8 +82,54 @@ export class VideoController {
       },
       orderBy: { createdAt: 'desc' },
       take: 40,
+      include: { _count: { select: { videos: true } } },
     });
     return { data: rows };
+  }
+
+  @Get('channels/:id')
+  async getChannel(@Param('id') id: string) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid channel ID' });
+    const channel = await this.prisma.client.channel.findUnique({
+      where: { id },
+      include: {
+        videos: { where: { status: 'published' }, orderBy: { createdAt: 'desc' }, take: 40 },
+      },
+    });
+    if (!channel || channel.status !== 'active') {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Channel not found' });
+    }
+    return {
+      data: {
+        ...channel,
+        videos: channel.videos.map((v) => ({
+          ...v,
+          mediaUrl: v.mediaAssetId ? `/api/v1/media/${v.mediaAssetId}` : null,
+        })),
+      },
+    };
+  }
+
+  @Patch('channels/:id')
+  async updateChannel(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updateChannelSchema)) body: z.infer<typeof updateChannelSchema>,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid channel ID' });
+    const channel = await this.prisma.client.channel.findUnique({ where: { id } });
+    if (!channel) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Channel not found' });
+    if (channel.ownerUserId !== user.userId) {
+      throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Not channel owner' });
+    }
+    const updated = await this.prisma.client.channel.update({
+      where: { id },
+      data: {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+      },
+    });
+    return { data: updated };
   }
 
   @Post('videos')
@@ -86,6 +141,14 @@ export class VideoController {
       const ch = await this.prisma.client.channel.findUnique({ where: { id: body.channelId } });
       if (!ch || ch.ownerUserId !== user.userId) {
         throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Not channel owner' });
+      }
+    }
+    if (body.mediaAssetId) {
+      const asset = await this.prisma.client.mediaAsset.findFirst({
+        where: { id: body.mediaAssetId, ownerUserId: user.userId, status: 'ready' },
+      });
+      if (!asset) {
+        throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Invalid or unauthorized media asset' });
       }
     }
     const video = await this.prisma.client.video.create({
@@ -102,7 +165,12 @@ export class VideoController {
         status: 'published',
       },
     });
-    return { data: video };
+    return {
+      data: {
+        ...video,
+        mediaUrl: video.mediaAssetId ? `/api/v1/media/${video.mediaAssetId}` : null,
+      },
+    };
   }
 
   @Get('videos')
@@ -116,28 +184,95 @@ export class VideoController {
       },
       orderBy: { createdAt: 'desc' },
       take: 40,
+      include: { channel: { select: { id: true, handle: true, name: true } } },
     });
-    return { data: rows };
+    return {
+      data: rows.map((v) => ({
+        ...v,
+        mediaUrl: v.mediaAssetId ? `/api/v1/media/${v.mediaAssetId}` : null,
+      })),
+    };
+  }
+
+  @Get('videos/history/me')
+  async myHistory(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
+    const rows = await this.prisma.client.videoWatchHistory.findMany({
+      where: { userId: user.userId },
+      orderBy: { updatedAt: 'desc' },
+      take: 40,
+      include: { video: true },
+    });
+    return {
+      data: rows.map((r) => ({
+        ...r,
+        video: {
+          ...r.video,
+          mediaUrl: r.video.mediaAssetId ? `/api/v1/media/${r.video.mediaAssetId}` : null,
+        },
+      })),
+    };
+  }
+
+  @Get('videos/:id')
+  async getVideo(@Param('id') id: string) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
+    const video = await this.prisma.client.video.findUnique({
+      where: { id },
+      include: { channel: { select: { id: true, handle: true, name: true } } },
+    });
+    if (!video || video.status !== 'published') {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
+    }
+    return {
+      data: {
+        ...video,
+        mediaUrl: video.mediaAssetId ? `/api/v1/media/${video.mediaAssetId}` : null,
+      },
+    };
   }
 
   @Get('reels')
   async listReels(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
-    const [reels, adFree] = await Promise.all([
+    const [reels, adFree, admobSetting] = await Promise.all([
       this.prisma.client.video.findMany({
         where: { kind: 'reel', status: 'published' },
         orderBy: { createdAt: 'desc' },
-        take: 30,
+        take: 40,
+        include: { channel: { select: { id: true, handle: true, name: true } } },
       }),
       this.prisma.client.adFreeReelsEntitlement.findFirst({
         where: { userId: user.userId, expiresAt: { gt: new Date() } },
         orderBy: { expiresAt: 'desc' },
       }),
+      this.prisma.client.systemSetting.findUnique({ where: { key: 'admob.config' } }),
     ]);
+    const cfg = (admobSetting?.value ?? {}) as {
+      globalKillSwitch?: boolean;
+      reelsAdsEnabled?: boolean;
+      reelsInterstitialSeconds?: number;
+    };
+    const authorIds = Array.from(new Set(reels.map((r) => r.authorId)));
+    const profiles = authorIds.length
+      ? await this.prisma.client.userProfile.findMany({
+          where: { userId: { in: authorIds } },
+          select: { userId: true, handle: true, displayName: true },
+        })
+      : [];
+    const profileMap = new Map(profiles.map((p) => [p.userId, p]));
     return {
-      data: reels,
+      data: reels.map((r) => {
+        const author = profileMap.get(r.authorId);
+        return {
+          ...r,
+          authorHandle: author?.handle ?? r.channel?.handle ?? 'zoomle_user',
+          authorDisplayName: author?.displayName ?? r.channel?.name ?? 'Zoomle Member',
+          mediaUrl: r.mediaAssetId ? `/api/v1/media/${r.mediaAssetId}` : null,
+        };
+      }),
       adConfig: {
-        adMobEnabled: false,
-        interstitialIntervalSeconds: 210,
+        adMobEnabled: Boolean(cfg.reelsAdsEnabled && !cfg.globalKillSwitch && process.env.ADMOB_LIVE_ENABLED === 'true'),
+        testMode: true,
+        interstitialIntervalSeconds: Number(cfg.reelsInterstitialSeconds ?? 210),
         adFreeUntil: adFree?.expiresAt ?? null,
       },
     };
@@ -150,6 +285,7 @@ export class VideoController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(watchProgressSchema)) body: z.infer<typeof watchProgressSchema>,
   ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
     const video = await this.prisma.client.video.findUnique({ where: { id } });
     if (!video) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
     const row = await this.prisma.client.videoWatchHistory.upsert({
@@ -158,17 +294,6 @@ export class VideoController {
       update: { progressSeconds: body.progressSeconds },
     });
     return { data: row };
-  }
-
-  @Get('videos/history/me')
-  async myHistory(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
-    const rows = await this.prisma.client.videoWatchHistory.findMany({
-      where: { userId: user.userId },
-      orderBy: { updatedAt: 'desc' },
-      take: 40,
-      include: { video: true },
-    });
-    return { data: rows };
   }
 }
 

@@ -178,21 +178,48 @@ describe('Phases 5-17 Complete Ecosystem Integration', () => {
     expect(msgDup.body.data.id).toBe(msg1.body.data.id);
     expect(msgDup.body.deduplicated).toBe(true);
 
-    await request(app.getHttpServer())
+    const lockRes = await request(app.getHttpServer())
       .post(`/api/v1/messages/conversations/${convId}/lock`)
       .set('Authorization', `Bearer ${u1Token}`)
       .send({ pin: '2468' })
       .expect(200);
+    expect(lockRes.body.data.locked).toBe(true);
+
+    // BUG-001 regression: locked conversation MUST refuse GET/POST without valid unlock token
+    await request(app.getHttpServer())
+      .get(`/api/v1/messages/conversations/${convId}`)
+      .set('Authorization', `Bearer ${u1Token}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(`/api/v1/messages/conversations/${convId}/lock`)
+      .set('Authorization', `Bearer ${u1Token}`)
+      .send({ pin: '9999' })
+      .expect(403);
+
     await request(app.getHttpServer())
       .post(`/api/v1/messages/conversations/${convId}/unlock`)
       .set('Authorization', `Bearer ${u1Token}`)
       .send({ pin: '0000' })
       .expect(403);
-    await request(app.getHttpServer())
+    const unlockOk = await request(app.getHttpServer())
       .post(`/api/v1/messages/conversations/${convId}/unlock`)
       .set('Authorization', `Bearer ${u1Token}`)
       .send({ pin: '2468' })
       .expect(200);
+    expect(unlockOk.body.data.unlockToken).toBeTruthy();
+
+    // Valid unlock token allows owner read; other user cannot reuse u1's unlock token
+    const unlockedList = await request(app.getHttpServer())
+      .get(`/api/v1/messages/conversations/${convId}`)
+      .set('Authorization', `Bearer ${u1Token}`)
+      .set('x-chat-unlock-token', unlockOk.body.data.unlockToken)
+      .expect(200);
+    expect(unlockedList.body.data.length).toBeGreaterThanOrEqual(1);
+    await request(app.getHttpServer())
+      .get(`/api/v1/messages/conversations/${convId}`)
+      .set('Authorization', `Bearer ${u2Token}`)
+      .set('x-chat-unlock-token', unlockOk.body.data.unlockToken)
+      .expect(403);
   });
 
   it('runs Communities, LMS, Events atomic capacity, Section 14A Quiz, Dalle AI 503 honesty, Ads & Finance', async () => {
@@ -306,13 +333,63 @@ describe('Phases 5-17 Complete Ecosystem Integration', () => {
     expect(ev1.body.data.recorded).toBe(true);
     expect(evDup.body.data.deduplicated).toBe(true);
 
-    // Reward session created
+    // Reward session created + ECDSA SSV verification + replay protection + entitlement activation (BUG-006)
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    process.env.ADMOB_SSV_TEST_PUBLIC_KEY_PEM = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+
     const rs = await request(app.getHttpServer())
       .post('/api/v1/rewards/sessions')
       .set('Authorization', `Bearer ${u1Token}`)
       .send({ tierId: 'basic' })
       .expect(201);
     expect(rs.body.data.requiredAds).toBe(2);
+    const customData = rs.body.ssvCustomData as string;
+
+    const signSsv = (txnId: string) => {
+      const qs = `ad_network=5450213213286189855&custom_data=${encodeURIComponent(customData)}&reward_amount=1&reward_item=ad_free&transaction_id=${txnId}`;
+      const sig = crypto.createSign('SHA256').update(qs, 'utf8').sign(privateKey).toString('base64url');
+      return `${qs}&signature=${encodeURIComponent(sig)}&key_id=test-key-1`;
+    };
+
+    // Tampered signature MUST fail with 403
+    await request(app.getHttpServer())
+      .get(`/api/v1/admob/ssv/callback?ad_network=5450213213286189855&custom_data=${encodeURIComponent(customData)}&transaction_id=tampered_${runId}&signature=ZmFrZQ&key_id=test-key-1`)
+      .expect(403);
+
+    // Ad 1 verified
+    const ssv1 = await request(app.getHttpServer())
+      .get(`/api/v1/admob/ssv/callback?${signSsv(`txn1_${runId}`)}`)
+      .expect(200);
+    expect(ssv1.body.data.granted).toBe(false);
+    // Replay rejected as deduplicated
+    const ssvDup = await request(app.getHttpServer())
+      .get(`/api/v1/admob/ssv/callback?${signSsv(`txn1_${runId}`)}`)
+      .expect(200);
+    expect(ssvDup.body.data.deduplicated).toBe(true);
+    // Ad 2 completes basic tier -> activates ad_free_reels_entitlements
+    const ssv2 = await request(app.getHttpServer())
+      .get(`/api/v1/admob/ssv/callback?${signSsv(`txn2_${runId}`)}`)
+      .expect(200);
+    expect(ssv2.body.data.granted).toBe(true);
+
+    // BUG-005 regression: unpriced ad_campaign order MUST be rejected (never amountMinor=0)
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/orders')
+      .set('Authorization', `Bearer ${u1Token}`)
+      .send({
+        productType: 'ad_campaign',
+        productRef: 'nonexistent_pkg',
+        currency: 'NPR',
+        provider: 'esewa',
+        idempotencyKey: `idem_zero_${runId}`,
+      })
+      .expect(400);
+
+    // Admin Overview & AdMob Controls + Dalle status/quota
+    await request(app.getHttpServer()).get('/api/v1/admin/dashboard/overview').set('Cookie', adminCookies).expect(200);
+    await request(app.getHttpServer()).get('/api/v1/admin/admob/reporting').set('Cookie', adminCookies).expect(200);
+    await request(app.getHttpServer()).get('/api/v1/ai/dalle/status').set('Authorization', `Bearer ${u1Token}`).expect(200);
+    await request(app.getHttpServer()).get('/api/v1/ai/dalle/quota').set('Authorization', `Bearer ${u1Token}`).expect(200);
 
     // Separated INR / NPR finance summary
     const fin = await request(app.getHttpServer())

@@ -4,21 +4,25 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Headers,
   Inject,
   Injectable,
   Module,
   NotFoundException,
   Param,
   Post,
+  Req,
   Res,
 } from '@nestjs/common';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import path from 'node:path';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ErrorCode } from '@zoomle/contracts';
-import { CurrentUser, Realms } from '../../common/auth.guards.js';
+import { verifyAccessToken } from '@zoomle/security';
+import { CurrentUser, Public, REALM_COOKIE_NAMES, Realms } from '../../common/auth.guards.js';
 import type { RequestWithContext } from '../../common/correlation.middleware.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { AppConfigService, PrismaService } from '../../infra/infra.module.js';
@@ -111,7 +115,7 @@ export class MediaService {
     return { ...asset, url: `/api/v1/media/${asset.id}` };
   }
 
-  async getAuthorizedFile(mediaId: string, viewerId: string) {
+  async resolveAuthorizedFile(mediaId: string, viewerId?: string) {
     if (!UUID_REGEX.test(mediaId)) {
       throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid media ID' });
     }
@@ -120,23 +124,47 @@ export class MediaService {
       throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Media not found' });
     }
 
-    if (asset.visibility !== 'public' && asset.ownerUserId !== viewerId) {
+    if (asset.visibility === 'private' && asset.ownerUserId !== viewerId) {
       throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Media access denied' });
+    }
+
+    if (asset.visibility === 'restricted' && asset.ownerUserId !== viewerId) {
+      if (!viewerId) {
+        throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Media access denied' });
+      }
+      const [follows, sharedDm] = await Promise.all([
+        this.prisma.client.follow.findUnique({
+          where: { followerId_followingId: { followerId: viewerId, followingId: asset.ownerUserId } },
+        }),
+        this.prisma.client.message.findFirst({
+          where: {
+            mediaAssetId: asset.id,
+            conversation: { OR: [{ userAId: viewerId }, { userBId: viewerId }] },
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (follows?.status !== 'accepted' && !sharedDm) {
+        throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Media access denied' });
+      }
     }
 
     const ext = asset.mimeType.split('/')[1] ?? 'bin';
     const filePath = path.join(this.storageDir, `${asset.id}.${ext}`);
-    const data = await fs.readFile(filePath);
-    return { mimeType: asset.mimeType, data };
+    const stat = await fs.stat(filePath);
+    return { mimeType: asset.mimeType, filePath, size: stat.size, visibility: asset.visibility };
   }
 }
 
 @Controller('media')
-@Realms('customer')
 export class MediaController {
-  constructor(@Inject(MediaService) private readonly mediaService: MediaService) {}
+  constructor(
+    @Inject(MediaService) private readonly mediaService: MediaService,
+    @Inject(AppConfigService) private readonly appConfig: AppConfigService,
+  ) {}
 
   @Post('upload')
+  @Realms('customer')
   async upload(
     @CurrentUser() user: NonNullable<RequestWithContext['user']>,
     @Body(new ZodValidationPipe(uploadMediaSchema)) body: UploadMediaInput,
@@ -145,15 +173,54 @@ export class MediaController {
   }
 
   @Get(':id')
+  @Public()
   async serve(
-    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
     @Param('id') id: string,
+    @Headers('range') range: string | undefined,
+    @Req() req: Request & { user?: { userId: string }; cookies?: Record<string, string> },
     @Res() res: Response,
   ) {
-    const file = await this.mediaService.getAuthorizedFile(id, user.userId);
+    // Public media streams cleanly; restricted/private optionally authenticates Bearer/cookie/token
+    let viewerId = req.user?.userId;
+    if (!viewerId) {
+      const authHeader = req.header('authorization');
+      const rawToken = authHeader?.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : req.cookies?.[REALM_COOKIE_NAMES.customer.access];
+      if (rawToken) {
+        try {
+          viewerId = verifyAccessToken(rawToken, 'customer', this.appConfig.jwtSecrets).sub;
+        } catch {
+          viewerId = undefined;
+        }
+      }
+    }
+    const file = await this.mediaService.resolveAuthorizedFile(id, viewerId);
+
     res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Cache-Control', 'private, max-age=300');
-    res.send(file.data);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader(
+      'Cache-Control',
+      file.visibility === 'public' ? 'public, max-age=300' : 'private, max-age=300',
+    );
+
+    if (range) {
+      const m = range.match(/bytes=(\d*)-(\d*)/);
+      if (m) {
+        const start = m[1] ? Number(m[1]) : 0;
+        const end = m[2] ? Math.min(file.size - 1, Number(m[2])) : file.size - 1;
+        if (start >= 0 && start <= end && end < file.size) {
+          res.status(206);
+          res.setHeader('Content-Range', `bytes ${start}-${end}/${file.size}`);
+          res.setHeader('Content-Length', end - start + 1);
+          createReadStream(file.filePath, { start, end }).pipe(res);
+          return;
+        }
+      }
+    }
+
+    res.setHeader('Content-Length', file.size);
+    createReadStream(file.filePath).pipe(res);
   }
 }
 

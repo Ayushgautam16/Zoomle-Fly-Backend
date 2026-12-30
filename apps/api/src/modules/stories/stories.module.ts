@@ -62,14 +62,24 @@ export class StoriesController {
 
   @Get()
   async listActive(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
-    const follows = await this.prisma.client.follow.findMany({
-      where: { followerId: user.userId, status: 'accepted' },
-      select: { followingId: true },
-    });
-    const followIds = follows.map((f) => f.followingId);
+    const [follows, blocks] = await Promise.all([
+      this.prisma.client.follow.findMany({
+        where: { followerId: user.userId, status: 'accepted' },
+        select: { followingId: true },
+      }),
+      this.prisma.client.userBlock.findMany({
+        where: { OR: [{ blockerUserId: user.userId }, { blockedUserId: user.userId }] },
+        select: { blockerUserId: true, blockedUserId: true },
+      }),
+    ]);
+    const blockedIds = Array.from(
+      new Set(blocks.map((b) => (b.blockerUserId === user.userId ? b.blockedUserId : b.blockerUserId))),
+    );
+    const followIds = follows.map((f) => f.followingId).filter((id) => !blockedIds.includes(id));
     const stories = await this.prisma.client.story.findMany({
       where: {
         expiresAt: { gt: new Date() },
+        ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}),
         OR: [
           { authorId: user.userId },
           { visibility: 'public' },
@@ -79,7 +89,25 @@ export class StoriesController {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
-    return { data: stories };
+    const authorIds = Array.from(new Set(stories.map((s) => s.authorId)));
+    const profiles = authorIds.length
+      ? await this.prisma.client.userProfile.findMany({
+          where: { userId: { in: authorIds } },
+          select: { userId: true, handle: true, displayName: true },
+        })
+      : [];
+    const profileMap = new Map(profiles.map((p) => [p.userId, p]));
+    return {
+      data: stories.map((s) => {
+        const author = profileMap.get(s.authorId);
+        return {
+          ...s,
+          authorHandle: author?.handle ?? null,
+          authorDisplayName: author?.displayName ?? null,
+          mediaUrl: s.mediaAssetId ? `/api/v1/media/${s.mediaAssetId}` : null,
+        };
+      }),
+    };
   }
 
   @Post(':id/view')
@@ -91,6 +119,27 @@ export class StoriesController {
     const story = await this.prisma.client.story.findUnique({ where: { id } });
     if (!story || story.expiresAt <= new Date()) {
       throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Story expired or not found' });
+    }
+    if (story.authorId !== user.userId) {
+      const blocked = await this.prisma.client.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerUserId: user.userId, blockedUserId: story.authorId },
+            { blockerUserId: story.authorId, blockedUserId: user.userId },
+          ],
+        },
+      });
+      if (blocked) {
+        throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Story access denied' });
+      }
+      if (story.visibility === 'followers') {
+        const follows = await this.prisma.client.follow.findUnique({
+          where: { followerId_followingId: { followerId: user.userId, followingId: story.authorId } },
+        });
+        if (!follows || follows.status !== 'accepted') {
+          throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Follow required to view story' });
+        }
+      }
     }
     await this.prisma.client.$transaction(async (tx) => {
       const existing = await tx.storyView.findUnique({
