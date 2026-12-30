@@ -93,7 +93,7 @@ export class StoriesController {
     const profiles = authorIds.length
       ? await this.prisma.client.userProfile.findMany({
           where: { userId: { in: authorIds } },
-          select: { userId: true, handle: true, displayName: true },
+          select: { userId: true, handle: true, displayName: true, avatarAssetId: true },
         })
       : [];
     const profileMap = new Map(profiles.map((p) => [p.userId, p]));
@@ -104,6 +104,7 @@ export class StoriesController {
           ...s,
           authorHandle: author?.handle ?? null,
           authorDisplayName: author?.displayName ?? null,
+          authorAvatarUrl: author?.avatarAssetId ? `/api/v1/media/${author.avatarAssetId}` : null,
           mediaUrl: s.mediaAssetId ? `/api/v1/media/${s.mediaAssetId}` : null,
         };
       }),

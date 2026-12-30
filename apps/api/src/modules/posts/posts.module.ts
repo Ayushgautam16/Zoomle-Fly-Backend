@@ -206,7 +206,7 @@ export class PostsService {
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
-        author: { select: { id: true, profile: { select: { handle: true, displayName: true } } } },
+        author: { select: { id: true, profile: { select: { handle: true, displayName: true, avatarAssetId: true } } } },
         media: {
           orderBy: { sortOrder: 'asc' },
           select: { asset: { select: { id: true, mediaKind: true, mimeType: true } } },
@@ -657,7 +657,7 @@ export class PostsService {
       repostsCount: number;
       sharesCount: number;
       createdAt: Date;
-      author: { id: string; profile: { handle: string; displayName: string } | null };
+      author: { id: string; profile: { handle: string; displayName: string; avatarAssetId?: string | null } | null };
       media: Array<{ asset: { id: string; mediaKind: string; mimeType: string } }>;
       repostOf?: {
         id: string;
@@ -674,6 +674,7 @@ export class PostsService {
       authorId: p.authorId,
       authorHandle: p.author.profile?.handle ?? 'user',
       authorDisplayName: p.author.profile?.displayName ?? 'User',
+      authorAvatarUrl: p.author.profile?.avatarAssetId ? `/api/v1/media/${p.author.profile.avatarAssetId}` : null,
       contentType: p.contentType,
       body: p.body,
       hashtags: p.hashtags,
@@ -702,6 +703,33 @@ export class PostsService {
       likedByMe,
       createdAt: p.createdAt,
     };
+  }
+
+  async getMyPosts(userId: string) {
+    const rows = await this.prisma.client.post.findMany({
+      where: { authorId: userId, status: 'published', deletedAt: null },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 30,
+      include: {
+        media: {
+          orderBy: { sortOrder: 'asc' },
+          select: { asset: { select: { id: true, mediaKind: true, mimeType: true } } },
+        },
+      },
+    });
+    return rows.map((p) => ({
+      id: p.id,
+      body: p.body,
+      likesCount: p.likesCount,
+      commentsCount: p.commentsCount,
+      media: p.media.map((m) => ({
+        id: m.asset.id,
+        mediaKind: m.asset.mediaKind,
+        mimeType: m.asset.mimeType,
+        url: `/api/v1/media/${m.asset.id}`,
+      })),
+      createdAt: p.createdAt,
+    }));
   }
 
   private async invalidateUserFeedCache(userId: string) {
@@ -737,6 +765,11 @@ export class PostsController {
     @Body(new ZodValidationPipe(createPostSchema)) body: CreatePostInput,
   ) {
     return { data: await this.posts.createPost(user.userId, body) };
+  }
+
+  @Get('posts/mine')
+  async mine(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
+    return { data: await this.posts.getMyPosts(user.userId) };
   }
 
   @Get('posts/:id')

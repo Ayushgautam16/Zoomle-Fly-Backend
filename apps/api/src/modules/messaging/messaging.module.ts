@@ -155,7 +155,7 @@ export class MessagingController {
     const peers = peerIds.length
       ? await this.prisma.client.userProfile.findMany({
           where: { userId: { in: peerIds } },
-          select: { userId: true, handle: true, displayName: true },
+          select: { userId: true, handle: true, displayName: true, avatarAssetId: true },
         })
       : [];
     const peerMap = new Map(peers.map((p) => [p.userId, p]));
@@ -165,7 +165,14 @@ export class MessagingController {
         const peer = peerMap.get(peerId);
         return {
           ...r,
-          peer: peer ? { userId: peer.userId, handle: peer.handle, displayName: peer.displayName } : { userId: peerId, handle: null, displayName: null },
+          peer: peer
+            ? {
+                userId: peer.userId,
+                handle: peer.handle,
+                displayName: peer.displayName,
+                avatarUrl: peer.avatarAssetId ? `/api/v1/media/${peer.avatarAssetId}` : null,
+              }
+            : { userId: peerId, handle: null, displayName: null, avatarUrl: null },
         };
       }),
     };

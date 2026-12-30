@@ -255,7 +255,7 @@ export class VideoController {
     const profiles = authorIds.length
       ? await this.prisma.client.userProfile.findMany({
           where: { userId: { in: authorIds } },
-          select: { userId: true, handle: true, displayName: true },
+          select: { userId: true, handle: true, displayName: true, avatarAssetId: true },
         })
       : [];
     const profileMap = new Map(profiles.map((p) => [p.userId, p]));
@@ -266,6 +266,7 @@ export class VideoController {
           ...r,
           authorHandle: author?.handle ?? r.channel?.handle ?? 'zoomle_user',
           authorDisplayName: author?.displayName ?? r.channel?.name ?? 'Zoomle Member',
+          authorAvatarUrl: author?.avatarAssetId ? `/api/v1/media/${author.avatarAssetId}` : null,
           mediaUrl: r.mediaAssetId ? `/api/v1/media/${r.mediaAssetId}` : null,
         };
       }),

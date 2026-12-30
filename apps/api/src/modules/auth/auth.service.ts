@@ -180,6 +180,44 @@ export class AuthService {
     });
   }
 
+  async createDemoSession(meta: { ip?: string; userAgent?: string }): Promise<IssuedSessionResult> {
+    // STRICTLY UAT/LOCAL ONLY — fails closed in production or when env flag is not explicitly true
+    if (
+      process.env.NODE_ENV === 'production' ||
+      process.env.APP_ENV === 'production' ||
+      process.env.DEMO_AUTO_LOGIN_ENABLED !== 'true'
+    ) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: 'Demo auto-login is disabled in this environment',
+      });
+    }
+    const demoEmail = process.env.DEMO_AUTO_LOGIN_EMAIL ?? 'aarav.demo@zoomlefly.local';
+    const user = await this.prisma.client.user.findUnique({
+      where: { email: demoEmail },
+      include: { profile: true },
+    });
+    if (!user || user.status !== 'active' || user.role !== 'standard_user') {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: 'Demo customer profile is not available',
+      });
+    }
+    return this.issueSession({
+      userId: user.id,
+      realm: 'customer',
+      role: 'standard_user',
+      handle: user.profile?.handle ?? 'aarav_sharma',
+      displayName: user.profile?.displayName ?? 'Aarav Sharma',
+      preferredLanguage: user.preferredLanguage,
+      themePreference: user.profile?.themePreference ?? 'dark',
+      emailVerified: Boolean(user.emailVerifiedAt),
+      deviceName: 'Zoomlefly UAT Demo',
+      ipInet: meta.ip,
+      userAgent: meta.userAgent,
+    });
+  }
+
   async getSessionIdentity(userId: string, realm: AuthRealm, mfaVerified?: boolean) {
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
@@ -191,7 +229,7 @@ export class AuthService {
         preferredLanguage: true,
         status: true,
         profile: {
-          select: { handle: true, displayName: true, themePreference: true },
+          select: { handle: true, displayName: true, themePreference: true, avatarAssetId: true },
         },
         adminUser: {
           select: { adminRole: true, mfaEnabled: true, isActive: true },
@@ -213,6 +251,7 @@ export class AuthService {
       emailVerified: Boolean(user.emailVerifiedAt),
       handle: user.profile?.handle ?? 'user',
       displayName: user.profile?.displayName ?? 'Zoomle User',
+      avatarUrl: user.profile?.avatarAssetId ? `/api/v1/media/${user.profile.avatarAssetId}` : null,
       role: user.role,
       realm,
       preferredLanguage: user.preferredLanguage,

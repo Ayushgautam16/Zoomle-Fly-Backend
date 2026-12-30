@@ -304,28 +304,111 @@ async function main() {
     const kabirId = userIds.get('kabir_mehta')!;
     const priyaId = userIds.get('priya_joshi')!;
 
-    // 4. Sample PNG media assets (valid PNG bytes written to local media store)
-    for (let i = 0; i < palette.length; i++) {
-      const id = detUuid(`media:img:${i}`);
-      const [r, g, b] = palette[i]!;
-      const png = makeSolidPng(r, g, b, 64, 48);
-      await fs.writeFile(path.join(mediaDir, `${id}.png`), png);
-      await prisma.mediaAsset.upsert({
-        where: { id },
-        update: {},
-        create: {
-          id,
-          ownerUserId: aaravId,
-          bucket: config.OBJECT_STORAGE_BUCKET,
-          objectKey: `${aaravId}/${id}.png`,
-          mediaKind: 'image',
-          mimeType: 'image/png',
-          byteSize: png.length,
-          visibility: 'public',
-          status: 'ready',
-        },
-      });
-      sampleMediaIds.push(id);
+    // 4. Real photorealistic JPEG assets (feed photos + matched portraits)
+    const photosDir = path.resolve(process.cwd(), '../../apps/api/demo-media/photos');
+    let feedPhotoFiles: string[] = [];
+    try {
+      feedPhotoFiles = (await fs.readdir(photosDir)).filter((f) => f.startsWith('feed_') && f.endsWith('.jpg')).sort();
+    } catch {
+      feedPhotoFiles = [];
+    }
+
+    if (feedPhotoFiles.length > 0) {
+      for (let i = 0; i < feedPhotoFiles.length; i++) {
+        const f = feedPhotoFiles[i]!;
+        const id = detUuid(`media:photo:feed:${f}`);
+        const buf = await fs.readFile(path.join(photosDir, f));
+        await fs.writeFile(path.join(mediaDir, `${id}.jpeg`), buf);
+        await prisma.mediaAsset.upsert({
+          where: { id },
+          update: { byteSize: buf.length, mimeType: 'image/jpeg', status: 'ready' },
+          create: {
+            id,
+            ownerUserId: aaravId,
+            bucket: config.OBJECT_STORAGE_BUCKET,
+            objectKey: `${aaravId}/${id}.jpeg`,
+            mediaKind: 'image',
+            mimeType: 'image/jpeg',
+            byteSize: buf.length,
+            visibility: 'public',
+            status: 'ready',
+          },
+        });
+        sampleMediaIds.push(id);
+      }
+    } else {
+      for (let i = 0; i < palette.length; i++) {
+        const id = detUuid(`media:img:${i}`);
+        const [r, g, b] = palette[i]!;
+        const png = makeSolidPng(r, g, b, 64, 48);
+        await fs.writeFile(path.join(mediaDir, `${id}.png`), png);
+        await prisma.mediaAsset.upsert({
+          where: { id },
+          update: {},
+          create: {
+            id,
+            ownerUserId: aaravId,
+            bucket: config.OBJECT_STORAGE_BUCKET,
+            objectKey: `${aaravId}/${id}.png`,
+            mediaKind: 'image',
+            mimeType: 'image/png',
+            byteSize: png.length,
+            visibility: 'public',
+            status: 'ready',
+          },
+        });
+        sampleMediaIds.push(id);
+      }
+    }
+
+    // Matched editorial portraits assigned to real user profiles (no mismatched genders/roles)
+    const avatarMap: Record<string, string> = {
+      aarav_sharma: 'avatar_03_rohan.jpg',   // B&W photographer w/ vintage twin-lens camera
+      aditi_thapa: 'avatar_02_aditi.jpg',    // Golden backlit woman portrait
+      rohan_verma: 'avatar_04_saanvi.jpg',   // Mountain hiker silhouette
+      saanvi_gurung: 'avatar_01_aarav.jpg',  // Soft daylight woman w/ flowers
+      anisha_karki: 'feed_05_coffee.jpg',    // Minimalist cafe creator vibe
+      kabir_mehta: 'avatar_05_anisha.jpg',   // Moody ocean hoodie portrait
+      priya_joshi: 'feed_01_pokhara.jpg',
+      bikash_rai: 'feed_04_ridge.jpg',
+      meera_nair: 'feed_06_desk.jpg',
+      suman_lama: 'feed_08_camera.jpg',
+    };
+    const avatarAssetIds: string[] = [];
+    for (const fname of Object.values(avatarMap)) {
+      const fpath = path.join(photosDir, fname);
+      try {
+        const buf = await fs.readFile(fpath);
+        const aid = detUuid(`media:avatar:${fname}`);
+        await fs.writeFile(path.join(mediaDir, `${aid}.jpeg`), buf);
+        await prisma.mediaAsset.upsert({
+          where: { id: aid },
+          update: { byteSize: buf.length, mimeType: 'image/jpeg', status: 'ready' },
+          create: {
+            id: aid,
+            ownerUserId: aaravId,
+            bucket: config.OBJECT_STORAGE_BUCKET,
+            objectKey: `${aaravId}/${aid}.jpeg`,
+            mediaKind: 'image',
+            mimeType: 'image/jpeg',
+            byteSize: buf.length,
+            visibility: 'public',
+            status: 'ready',
+          },
+        });
+        avatarAssetIds.push(aid);
+      } catch {
+        // Optional avatar file missing
+      }
+    }
+    const handlesList = DEMO_PROFILES.map((u) => u.handle);
+    for (let i = 0; i < handlesList.length; i++) {
+      const handle = handlesList[i]!;
+      const uid = userIds.get(handle);
+      if (!uid || avatarAssetIds.length === 0) continue;
+      const mapped = avatarMap[handle];
+      const aid = mapped ? detUuid(`media:avatar:${mapped}`) : avatarAssetIds[i % avatarAssetIds.length]!;
+      await prisma.userProfile.updateMany({ where: { userId: uid }, data: { avatarAssetId: aid } });
     }
 
     // Check for pre-generated playable demo MP4s if present in apps/api/demo-media/
@@ -358,9 +441,9 @@ async function main() {
       // No pre-generated MP4s yet — video rows will still seed cleanly without broken file links
     }
 
-    // 5. Follows (Aarav follows 12 users; private request from Aditya -> Priya)
+    // 5. Follows (Aarav follows 14 users; 12 demo users follow Aarav back for genuine counters)
     const customerHandles = DEMO_PROFILES.filter((u) => u.role === 'standard_user').map((u) => u.handle);
-    for (let i = 1; i < Math.min(14, customerHandles.length); i++) {
+    for (let i = 1; i < Math.min(16, customerHandles.length); i++) {
       const target = userIds.get(customerHandles[i]!)!;
       const isPrivateReq = customerHandles[i] === 'priya_joshi';
       await prisma.follow.upsert({
@@ -368,6 +451,13 @@ async function main() {
         update: {},
         create: { followerId: aaravId, followingId: target, status: isPrivateReq ? 'pending' : 'accepted' },
       });
+      if (i <= 12 && !isPrivateReq) {
+        await prisma.follow.upsert({
+          where: { followerId_followingId: { followerId: target, followingId: aaravId } },
+          update: {},
+          create: { followerId: target, followingId: aaravId, status: 'accepted' },
+        });
+      }
     }
     await prisma.follow.upsert({
       where: { followerId_followingId: { followerId: adityaId, followingId: priyaId } },
@@ -375,36 +465,41 @@ async function main() {
       create: { followerId: adityaId, followingId: priyaId, status: 'pending' },
     });
 
-    // 6. 60 Social Posts + Comments + Likes
+    // 6. 60 Social Posts (Instagram-style: rich photo posts right at the top!) + Comments + Likes
     for (let i = 0; i < 60; i++) {
       const id = detUuid(`post:${i}`);
-      const authorHandle = customerHandles[i % 20]!;
+      const authorHandle = i < 9 ? (i % 3 === 0 ? 'aarav_sharma' : customerHandles[i % 6]!) : customerHandles[i % 20]!;
       const authorId = userIds.get(authorHandle)!;
       const body = POST_BODIES[i % POST_BODIES.length]!;
-      const hasMedia = i % 2 === 0;
+      const hasMedia = i < 30 || i % 2 === 0;
+      const freshTime = new Date(Date.now() - i * 1_080_000 + 60_000);
       await prisma.post.upsert({
         where: { id },
-        update: {},
+        update: {
+          authorId,
+          contentType: hasMedia ? 'image' : 'text',
+          body: `${body}`,
+          createdAt: freshTime,
+        },
         create: {
           id,
           authorId,
           contentType: hasMedia ? 'image' : 'text',
-          body: `${body} (${i + 1})`,
+          body: `${body}`,
           hashtags: ['zoomlefly', i % 2 === 0 ? 'nepal' : 'india'],
           visibility: 'public',
-          likesCount: 5 + (i % 40),
+          likesCount: 24 + ((i * 17) % 380),
           commentsCount: 2,
-          repostsCount: i % 9,
-          createdAt: new Date(Date.now() - i * 3_600_000),
-          ...(hasMedia
-            ? {
-                media: {
-                  create: [{ mediaAssetId: sampleMediaIds[i % sampleMediaIds.length]!, sortOrder: 0 }],
-                },
-              }
-            : {}),
+          repostsCount: 3 + (i % 19),
+          createdAt: freshTime,
         },
       });
+      if (hasMedia && sampleMediaIds.length > 0) {
+        await prisma.postMedia.deleteMany({ where: { postId: id } });
+        await prisma.postMedia.create({
+          data: { postId: id, mediaAssetId: sampleMediaIds[i % sampleMediaIds.length]!, sortOrder: 0 },
+        });
+      }
       for (let c = 0; c < 2; c++) {
         const cid = detUuid(`comment:${i}:${c}`);
         await prisma.postComment.upsert({
@@ -414,10 +509,24 @@ async function main() {
             id: cid,
             postId: id,
             authorId: userIds.get(customerHandles[(i + c + 1) % 20]!)!,
-            body: c === 0 ? 'Amazing shot! Thanks for sharing 🙌' : 'Love seeing this from the community!',
+            body: c === 0 ? 'Clean frame! Love the light here.' : 'Saved for my next trip!',
           },
         });
       }
+    }
+
+    // Recompute genuine cached profile counts from real database rows
+    for (const handle of customerHandles) {
+      const uid = userIds.get(handle)!;
+      const [postsCount, followersCount, followingCount] = await Promise.all([
+        prisma.post.count({ where: { authorId: uid, status: 'published', deletedAt: null } }),
+        prisma.follow.count({ where: { followingId: uid, status: 'accepted' } }),
+        prisma.follow.count({ where: { followerId: uid, status: 'accepted' } }),
+      ]);
+      await prisma.userProfile.updateMany({
+        where: { userId: uid },
+        data: { postsCount, followersCount, followingCount },
+      });
     }
 
     // 7. 20 Active 24h Stories
@@ -425,7 +534,11 @@ async function main() {
       const id = detUuid(`story:${i}`);
       await prisma.story.upsert({
         where: { id },
-        update: { expiresAt: new Date(Date.now() + 22 * 3_600_000) },
+        update: {
+          mediaAssetId: sampleMediaIds[i % sampleMediaIds.length]!,
+          expiresAt: new Date(Date.now() + 22 * 3_600_000),
+          createdAt: new Date(Date.now() - i * 300_000 + 60_000),
+        },
         create: {
           id,
           authorId: userIds.get(customerHandles[i % 20]!)!,
