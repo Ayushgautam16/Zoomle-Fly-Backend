@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ErrorCode } from '@zoomle/contracts';
@@ -51,7 +52,9 @@ function detectMagicMime(buf: Buffer): string | null {
 
 @Injectable()
 export class MediaService {
-  private readonly storageDir = path.resolve(process.cwd(), '.local-media-store');
+  private readonly storageDir =
+    process.env.LOCAL_MEDIA_DIR ??
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.local-media-store');
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
