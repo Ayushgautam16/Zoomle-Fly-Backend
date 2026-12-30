@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { loadConfig } from '@zoomle/config';
 import { encryptSecret, generateTotpSecret, hashPassword } from '@zoomle/security';
 import { createPrismaClient } from './index.js';
@@ -53,7 +54,6 @@ function makeSolidPng(r: number, g: number, b: number, width = 32, height = 32):
     }
     rawRows.push(row);
   }
-  const zlib = require('node:zlib') as typeof import('node:zlib');
   const idat = zlib.deflateSync(Buffer.concat(rawRows));
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', Buffer.alloc(0))]);
