@@ -64,6 +64,18 @@ export interface IssuedSessionResult {
   };
 }
 
+const APPROVED_DEMO_PERSONAS = [
+  { key: 'aarav', email: 'aarav.demo@zoomlefly.local', label: 'Aarav Sharma', roleTag: 'Active Social User' },
+  { key: 'aditi', email: 'aditi.demo@zoomlefly.local', label: 'Aditi Thapa', roleTag: 'Creator & Premium' },
+  { key: 'rohan', email: 'rohan.demo@zoomlefly.local', label: 'Rohan Verma', roleTag: 'Filmmaker & Channels' },
+  { key: 'premium', email: 'aditi.demo@zoomlefly.local', label: 'Aditi (Premium)', roleTag: 'Premium Member' },
+  { key: 'community_owner', email: 'anisha.demo@zoomlefly.local', label: 'Anisha Karki', roleTag: 'Community Owner' },
+  { key: 'instructor', email: 'saanvi.demo@zoomlefly.local', label: 'Saanvi Gurung', roleTag: 'Course Instructor' },
+  { key: 'student', email: 'aditya.demo@zoomlefly.local', label: 'Aditya Singh', roleTag: 'LMS Student' },
+  { key: 'event_organizer', email: 'kabir.demo@zoomlefly.local', label: 'Kabir Mehta', roleTag: 'Event Organizer' },
+  { key: 'private_profile', email: 'priya.demo@zoomlefly.local', label: 'Priya Joshi', roleTag: 'Private Profile' },
+] as const;
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -180,7 +192,12 @@ export class AuthService {
     });
   }
 
-  async createDemoSession(meta: { ip?: string; userAgent?: string }): Promise<IssuedSessionResult> {
+  listDemoPersonas() {
+    this.assertDemoAutoLoginEnabled();
+    return APPROVED_DEMO_PERSONAS.map(({ key, label, roleTag }) => ({ key, label, roleTag }));
+  }
+
+  private assertDemoAutoLoginEnabled(): void {
     // STRICTLY UAT/LOCAL ONLY — fails closed in production or when env flag is not explicitly true
     if (
       process.env.NODE_ENV === 'production' ||
@@ -192,11 +209,33 @@ export class AuthService {
         message: 'Demo auto-login is disabled in this environment',
       });
     }
-    const demoEmail = process.env.DEMO_AUTO_LOGIN_EMAIL ?? 'aarav.demo@zoomlefly.local';
+  }
+
+  async createDemoSession(
+    meta: { ip?: string; userAgent?: string },
+    personaKey?: string,
+  ): Promise<IssuedSessionResult> {
+    this.assertDemoAutoLoginEnabled();
+
+    let targetEmail = process.env.DEMO_AUTO_LOGIN_EMAIL ?? 'aarav.demo@zoomlefly.local';
+    if (personaKey) {
+      const normalized = personaKey.trim().toLowerCase();
+      // Strictly forbid any admin, moderator, or advertiser escalation through demo-session
+      const persona = APPROVED_DEMO_PERSONAS.find((p) => p.key === normalized);
+      if (!persona) {
+        throw new ForbiddenException({
+          code: ErrorCode.FORBIDDEN,
+          message: 'Requested demo persona is not permitted',
+        });
+      }
+      targetEmail = persona.email;
+    }
+
     const user = await this.prisma.client.user.findUnique({
-      where: { email: demoEmail },
+      where: { email: targetEmail },
       include: { profile: true },
     });
+    // Defense in depth: verify role === standard_user strictly inside DB
     if (!user || user.status !== 'active' || user.role !== 'standard_user') {
       throw new ForbiddenException({
         code: ErrorCode.FORBIDDEN,

@@ -31,6 +31,7 @@ import type { RequestWithContext } from '../../common/correlation.middleware.js'
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { PrismaService } from '../../infra/infra.module.js';
 import { AuditModule, AuditService } from '../audit/audit.module.js';
+import { AdminEcosystemController } from './admin-ecosystem.controller.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -324,6 +325,7 @@ export class AdminCommentsController {
     AdminUsersController,
     AdminPostsController,
     AdminCommentsController,
+    AdminEcosystemController,
   ],
 })
 export class AdminModule {}

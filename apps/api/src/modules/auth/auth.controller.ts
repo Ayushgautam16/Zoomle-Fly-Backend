@@ -85,18 +85,29 @@ export class AuthController {
     return { data: result, meta: { correlationId: req.correlationId ?? '' } };
   }
 
+  @Get('auth/demo-personas')
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  listDemoPersonas(@Req() req: RequestWithContext) {
+    return {
+      data: this.authService.listDemoPersonas(),
+      meta: { correlationId: req.correlationId ?? '' },
+    };
+  }
+
   @Post('auth/demo-session')
   @Public()
   @Throttle({ default: { ttl: 60_000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   async demoSession(
+    @Body() body: { personaKey?: string } | undefined,
     @Req() req: RequestWithContext,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.createDemoSession({
-      ip: req.ip,
-      userAgent: req.header('user-agent'),
-    });
+    const result = await this.authService.createDemoSession(
+      { ip: req.ip, userAgent: req.header('user-agent') },
+      typeof body?.personaKey === 'string' ? body.personaKey : undefined,
+    );
     this.setSessionCookies(res, 'customer', result);
     return { data: result, meta: { correlationId: req.correlationId ?? '' } };
   }

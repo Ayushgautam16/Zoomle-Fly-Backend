@@ -1,0 +1,79 @@
+# Isolated UAT Deployment Compose (Ready for owner-approved Linux VPS / VM)
+# Never expose postgres (5432) or redis (6379) directly to the public internet.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zoomle_uat
+      POSTGRES_USER: zoomle_uat
+      POSTGRES_PASSWORD: ${UAT_POSTGRES_PASSWORD:?set strong UAT_POSTGRES_PASSWORD}
+    volumes:
+      - uat_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zoomle_uat -d zoomle_uat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${UAT_REDIS_PASSWORD:?set strong UAT_REDIS_PASSWORD}"]
+    volumes:
+      - uat_redis_data:/data
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      APP_ENV: uat
+      PORT: "4000"
+      DEMO_AUTO_LOGIN_ENABLED: "true"
+      DEMO_AUTO_LOGIN_EMAIL: "aarav.demo@zoomlefly.local"
+      DATABASE_URL: postgresql://zoomle_uat:${UAT_POSTGRES_PASSWORD}@postgres:5432/zoomle_uat?schema=public
+      REDIS_URL: redis://:${UAT_REDIS_PASSWORD}@redis:6379
+      AUTH_CUSTOMER_ACCESS_SECRET: ${AUTH_CUSTOMER_ACCESS_SECRET:?required}
+      AUTH_CUSTOMER_REFRESH_SECRET: ${AUTH_CUSTOMER_REFRESH_SECRET:?required}
+      AUTH_ADMIN_ACCESS_SECRET: ${AUTH_ADMIN_ACCESS_SECRET:?required}
+      AUTH_ADMIN_REFRESH_SECRET: ${AUTH_ADMIN_REFRESH_SECRET:?required}
+      AUTH_ADVERTISER_ACCESS_SECRET: ${AUTH_ADVERTISER_ACCESS_SECRET:?required}
+      AUTH_ADVERTISER_REFRESH_SECRET: ${AUTH_ADVERTISER_REFRESH_SECRET:?required}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?required}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:?required}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-zoomlefly-uat}
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?required}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?required}
+      CORS_ORIGINS: ${UAT_CORS_ORIGINS:?comma-separated HTTPS web origins}
+      COOKIE_SECURE: "true"
+    ports:
+      - "127.0.0.1:4000:4000"
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      APP_ENV: uat
+      DATABASE_URL: postgresql://zoomle_uat:${UAT_POSTGRES_PASSWORD}@postgres:5432/zoomle_uat?schema=public
+      REDIS_URL: redis://:${UAT_REDIS_PASSWORD}@redis:6379
+
+volumes:
+  uat_pg_data:
+  uat_redis_data:
