@@ -61,3 +61,14 @@
 - Media header fix committed (`0805329`): `Cross-Origin-Resource-Policy: cross-origin` strictly on media streaming responses.
 - Repos synchronized on `origin/main`: Backend `0805329`, Web `5b92b93`, Mobile `547ee5c`.
 - External blockers unchanged: public HTTPS UAT VPS/domain, live AI/payment/AdMob/IAP/FCM keys, private release keystore, and full Xcode/CocoaPods for iOS.
+
+---
+
+## Cloud Provisioning & E2E Sync Milestone (31 December 2026)
+
+- **Zoomlefly Supabase (`aezmghnqjrlxznyoslrt`, PG 17.12, `eu-west-1`):** Connected strictly via isolated local token file (`0600`, zero interference with other projects). Applied all 5 Prisma migrations (`54` public tables, `20` RLS-enabled), revoked `anon`/`authenticated` PostgREST grants (`401`), created `zoomlefly-public` & `zoomlefly-private` buckets, uploaded 26 demo assets (16 JPEGs + 10 H.264 MP4 Reels, HTTPS `200` + `Accept-Ranges: bytes`), and seeded expanded clean India/Nepal dataset (`30` users, `80` posts, `150` comments, `15` active stories, `20` reels, `8` long videos, `5` channels, `10` conversations, `100` messages, `6` communities, `5` courses, `6` upcoming events, `15` Section 14A challenges, `4` campaigns, `30` notifications).
+- **Zoomlefly Cloudflare (`lokeshrawalt1@gmail.com`, `zoomlefly` profile):** Connected and bound to `/Users/ayush/Documents/Zoomlefly` without affecting other profiles or MCP. Free Pages ready; R2 not enabled; Containers requires paid plan.
+- **Backend (`d7971ae`):** Added Supabase Storage adapter, hardened private-media `Cross-Origin-Resource-Policy: same-site` + `Cache-Control: private, no-store`, added Admin CRUD (`PATCH /admin/videos/:id/moderate`, `GET /admin/stories`, `GET /admin/comments`, `POST /admin/courses`, `POST /admin/events`, `PATCH /admin/subscription-plans/:id`, `GET /admin/users?q=`), fixed `Dockerfile`, added `render.yaml`.
+- **Web (`562c8de`):** Added inline Super Admin mutations for Courses, Events, Videos moderation, and Subscription Plan toggles; `typecheck`, `lint`, and all 3 Next.js production builds PASS.
+- **E2E Sync Verification (`TEST-01`..`TEST-10` + `SEC-MEDIA`):** **`11/11 PASSED`** live against NestJS API.
+- **Remaining blocker for off-LAN Nepal phone APK:** Public HTTPS NestJS API + Redis host (owner-action Render + Upstash using `render.yaml`).
