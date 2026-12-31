@@ -53,6 +53,17 @@ export class RealmAuthGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
+    if (context.getType() === 'ws') {
+      const client = context.switchToWs().getClient<{ data?: { user?: AccessTokenPayload } }>();
+      if (!client?.data?.user?.sub) {
+        throw new UnauthorizedException({
+          code: ErrorCode.UNAUTHORIZED,
+          message: 'Authenticated WebSocket connection required',
+        });
+      }
+      return true;
+    }
+
     const req = context.switchToHttp().getRequest<RequestWithContext>();
     const allowedRealms = this.reflector.getAllAndOverride<AuthRealm[]>(REALMS_KEY, [
       context.getHandler(),
