@@ -1,12 +1,12 @@
 # Zoomle Fly — Project Progress Tracker
 
-**Last Updated**: 2026-12-31 *(v1.5 — WebSocket P0 Fix, All 6 Missing Mobile API Surfaces, Live Socket.IO & Stitch 130/130)*  
+**Last Updated**: 2026-12-31 *(v1.6 — Zora AI Node 26 P0 Fix, 28/28 Browser E2E, Side-by-Side Stitch Visual Verification, Perf Benchmarks & Ad-Event Dedupe)*  
 **Workspace**: `/Users/ayush/Documents/Zoomlefly` *(Master Spec notes `~/Documents/Zoomle-Fly`)*  
 **Governing Scope**: Revised ₹3,80,000 Quotation (`10 Dec 2026`, ~187 requirement points, 80–110 days) *(Original PDFs missing from `~/Downloads/`; derived from preserved `docs/reference/` & Phase 1 docs)*  
-**Current Weighted Progress** *(see root `FRESH_COMPLETION_AUDIT_V1_5.md` for full 12-domain table)*:
-- **Implemented Completion**: **`76.86%`** *(was `73.72%` in v1.4, `70.52%` in v1.3, `67.4%` in v1.2)*
-- **Verified Functional Completion**: **`68.04%`** *(was `63.76%` in v1.4, `57.91%` in v1.3, `56.3%` in v1.2)*
-- **Verification**: **`46/46`** automated tests + **Socket.IO `13.42ms` live** + **Advertiser 12-step QA** + **Admin TOTP CDP QA** · **Expo Doctor `20/20`** · **Mobile HIGH CVEs: `0`**
+**Current Weighted Progress** *(see root `FRESH_COMPLETION_AUDIT_V1_6.md` for full 12-domain table)*:
+- **Implemented Completion**: **`77.84%`** *(was `76.86%` in v1.5, `73.72%` in v1.4, `70.52%` in v1.3, `67.4%` in v1.2)*
+- **Verified Functional Completion**: **`71.48%`** *(was `68.04%` in v1.5, `63.76%` in v1.4, `57.91%` in v1.3, `56.3%` in v1.2)*
+- **Verification**: **`14/14` unit + `10/10` int + `11/11` API E2E + `28/28` Chromium CDP browser E2E (`0` JS errors)** + **50-sample perf + Socket.IO `p50=9.71ms`** + **ad-event dedupe/CTR `100%`** · **Expo Doctor `20/20`** · **Mobile HIGH CVEs: `0`**
 
 ---
 
