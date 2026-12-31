@@ -360,6 +360,40 @@ export class MonetizationController {
     return { data: updated };
   }
 
+  @Post('advertiser/campaigns/:id/pause')
+  @Realms('advertiser')
+  @HttpCode(HttpStatus.OK)
+  async pauseOwnCampaign(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid campaign ID' });
+    const adv = await this.prisma.client.advertiserAccount.findUnique({ where: { userId: user.userId } });
+    if (!adv) throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Advertiser account required' });
+    const existing = await this.prisma.client.adCampaign.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Campaign not found' });
+    if (existing.advertiserId !== adv.id) throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Cross-advertiser access denied' });
+    const updated = await this.prisma.client.adCampaign.update({ where: { id }, data: { status: 'paused' } });
+    return { data: updated };
+  }
+
+  @Post('advertiser/campaigns/:id/submit')
+  @Realms('advertiser')
+  @HttpCode(HttpStatus.OK)
+  async submitOwnCampaign(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid campaign ID' });
+    const adv = await this.prisma.client.advertiserAccount.findUnique({ where: { userId: user.userId } });
+    if (!adv) throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Advertiser account required' });
+    const existing = await this.prisma.client.adCampaign.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Campaign not found' });
+    if (existing.advertiserId !== adv.id) throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Cross-advertiser access denied' });
+    const updated = await this.prisma.client.adCampaign.update({ where: { id }, data: { status: 'submitted' } });
+    return { data: updated };
+  }
+
   @Get('advertiser/campaigns/:id/analytics')
   @Realms('advertiser')
   async ownCampaignAnalytics(

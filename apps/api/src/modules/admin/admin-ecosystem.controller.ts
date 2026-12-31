@@ -468,6 +468,49 @@ export class AdminEcosystemController {
     return { data: updated };
   }
 
+  @Get('dlq')
+  @AdminRoles('super_admin')
+  async listDlq(@Query('limit') limitRaw?: string) {
+    const take = Math.min(100, Math.max(1, Number(limitRaw) || 40));
+    const rows = await this.prisma.client.outboxEvent.findMany({
+      where: { OR: [{ status: 'failed' }, { attempts: { gt: 0 } }] },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+    return { data: rows };
+  }
+
+  @Get('payments/ledgers')
+  @AdminRoles('super_admin', 'finance_ops')
+  async listLedgers(@Query('currency') currency?: string, @Query('limit') limitRaw?: string) {
+    const take = Math.min(100, Math.max(1, Number(limitRaw) || 40));
+    const filter = currency === 'INR' || currency === 'NPR' ? { currency } : undefined;
+    const [rows, inrAgg, nprAgg] = await Promise.all([
+      this.prisma.client.financialTransaction.findMany({
+        where: filter,
+        orderBy: { createdAt: 'desc' },
+        take,
+      }),
+      this.prisma.client.financialTransaction.aggregate({
+        where: { currency: 'INR' },
+        _sum: { amountMinor: true },
+        _count: true,
+      }),
+      this.prisma.client.financialTransaction.aggregate({
+        where: { currency: 'NPR' },
+        _sum: { amountMinor: true },
+        _count: true,
+      }),
+    ]);
+    return {
+      data: rows,
+      summary: {
+        INR: { totalMinorPaisa: inrAgg._sum.amountMinor ?? 0, count: inrAgg._count },
+        NPR: { totalMinorPaisa: nprAgg._sum.amountMinor ?? 0, count: nprAgg._count },
+      },
+    };
+  }
+
   @Get('platform/summary')
   @AdminRoles('super_admin')
   async platformSummary() {

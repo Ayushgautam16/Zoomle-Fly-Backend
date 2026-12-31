@@ -540,7 +540,7 @@ paths:
         "200":
           $ref: "#/components/responses/CursorListOk"
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Dalle AI]
       summary: Send text prompt to Dalle AI Assistant (rate & tier quota metered)
       responses:
@@ -884,7 +884,7 @@ paths:
           description: Moderation report filed
   /search:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Users & Social]
       summary: Block-filtered unified search (users, posts, videos, communities, courses, events)
       parameters:
@@ -1216,7 +1216,7 @@ paths:
           description: Unsubscribed
   /media/{assetId}/status:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Media]
       summary: Poll media processing/transcode status
       parameters:
@@ -1267,7 +1267,7 @@ paths:
           description: Lock preference saved
   /messages/{messageId}:
     delete:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Messaging]
       summary: Delete owned message
       parameters:
@@ -1307,7 +1307,7 @@ paths:
 
   /communities/{communityId}:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Communities]
       summary: Community details and feed access check
       parameters:
@@ -1321,7 +1321,7 @@ paths:
         "200":
           description: Community details
     patch:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Communities]
       summary: Update community settings/rules (Owner/Admin scoped)
       parameters:
@@ -1365,7 +1365,7 @@ paths:
           description: Left community
   /communities/{communityId}/members/{userId}/moderate:
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Communities]
       summary: Approve/reject/remove member or assign scoped moderator role
       parameters:
@@ -1530,7 +1530,7 @@ paths:
 
   /advertiser/campaigns/{campaignId}/submit:
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Custom Ads & Advertiser]
       security:
         - AdvertiserCookieAuth: []
@@ -1547,7 +1547,7 @@ paths:
           description: Submitted for review
   /advertiser/campaigns/{campaignId}/pause:
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Custom Ads & Advertiser]
       security:
         - AdvertiserCookieAuth: []
@@ -1667,7 +1667,7 @@ paths:
           description: AdMob reporting snapshots
   /admin/payments/ledgers:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Super Admin]
       security:
         - AdminCookieAuth: []
@@ -1686,7 +1686,7 @@ paths:
           $ref: "#/components/responses/CursorListOk"
   /admin/dlq:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Super Admin]
       security:
         - AdminCookieAuth: []
@@ -2850,6 +2850,25 @@ paths:
       responses:
         "200":
           description: Quotas updated and audited
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /messages/conversations/{id}/read:
+    post:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "Mark peer unread messages as read"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Marked read
         "401":
           $ref: "#/components/responses/ErrorResponse"
 

@@ -282,6 +282,54 @@ export class MessagingController {
     return { data: msg };
   }
 
+  @Post('conversations/:id/read')
+  @HttpCode(HttpStatus.OK)
+  async markRead(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') conversationId: string,
+  ) {
+    const conv = await this.assertMember(user.userId, conversationId);
+    const updated = await this.prisma.client.message.updateMany({
+      where: {
+        conversationId: conv.id,
+        senderId: { not: user.userId },
+        readAt: null,
+      },
+      data: { readAt: new Date() },
+    });
+    return { data: { conversationId: conv.id, markedRead: updated.count } };
+  }
+
+  @Delete(':messageId')
+  @HttpCode(HttpStatus.OK)
+  async deleteMessage(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('messageId') messageId: string,
+    @Headers('x-chat-unlock-token') unlockToken?: string,
+  ) {
+    if (!UUID_REGEX.test(messageId)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid message ID' });
+    }
+    const msg = await this.prisma.client.message.findUnique({ where: { id: messageId } });
+    if (!msg) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Message not found' });
+    const conv = await this.assertMember(user.userId, msg.conversationId);
+    if (conv.isLocked) {
+      const ok = verifyUnlockToken(this.appConfig.config.AUTH_CUSTOMER_ACCESS_SECRET, unlockToken, {
+        userId: user.userId,
+        conversationId: conv.id,
+        sessionId: user.sessionId,
+      });
+      if (!ok) {
+        throw new ForbiddenException({ code: 'CHAT_LOCKED', message: 'Unlock conversation before deleting message' });
+      }
+    }
+    if (msg.senderId !== user.userId) {
+      throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Only message sender can delete message' });
+    }
+    await this.prisma.client.message.delete({ where: { id: messageId } });
+    return { data: { deleted: true, id: messageId } };
+  }
+
   @Post('conversations/:id/lock')
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @HttpCode(HttpStatus.OK)

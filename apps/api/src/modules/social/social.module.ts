@@ -428,8 +428,67 @@ export class SocialController {
   }
 }
 
+@Controller('search')
+@Realms('customer')
+export class UnifiedSearchController {
+  constructor(
+    @Inject(SocialService) private readonly social: SocialService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+  ) {}
+
+  @Get()
+  async search(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Query('q') qRaw = '',
+  ) {
+    const q = qRaw.trim();
+    if (q.length < 1) {
+      return { data: { users: [], posts: [], communities: [], videos: [], courses: [], events: [] } };
+    }
+    const [users, posts, communities, videos, courses, events] = await Promise.all([
+      this.social.searchUsers(user.userId, { q, limit: 10 }),
+      this.prisma.client.post.findMany({
+        where: { deletedAt: null, status: 'published', visibility: 'public', body: { contains: q, mode: 'insensitive' } },
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, body: true, createdAt: true, authorId: true },
+      }),
+      this.prisma.client.community.findMany({
+        where: { status: 'active', visibility: 'public', name: { contains: q, mode: 'insensitive' } },
+        take: 8,
+        select: { id: true, slug: true, name: true, membersCount: true },
+      }),
+      this.prisma.client.video.findMany({
+        where: { status: 'published', title: { contains: q, mode: 'insensitive' } },
+        take: 8,
+        select: { id: true, kind: true, title: true, viewsCount: true, mediaAssetId: true },
+      }),
+      this.prisma.client.course.findMany({
+        where: { status: 'published', title: { contains: q, mode: 'insensitive' } },
+        take: 8,
+        select: { id: true, title: true, category: true, isPremium: true },
+      }),
+      this.prisma.client.event.findMany({
+        where: { status: 'published', title: { contains: q, mode: 'insensitive' } },
+        take: 8,
+        select: { id: true, title: true, venue: true, startsAt: true },
+      }),
+    ]);
+    return {
+      data: {
+        users,
+        posts,
+        communities,
+        videos: videos.map((v) => ({ ...v, mediaUrl: v.mediaAssetId ? `/api/v1/media/${v.mediaAssetId}` : null })),
+        courses,
+        events,
+      },
+    };
+  }
+}
+
 @Module({
-  controllers: [SocialController],
+  controllers: [SocialController, UnifiedSearchController],
   providers: [SocialService],
   exports: [SocialService],
 })

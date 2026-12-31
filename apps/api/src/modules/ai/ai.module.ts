@@ -117,6 +117,18 @@ export class DalleAiController {
     return { data: q };
   }
 
+  @Post('conversations')
+  async createConversation(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Body(new ZodValidationPipe(z.object({ title: z.string().trim().min(1).max(80).default('New Zora Chat') })))
+    body: { title: string },
+  ) {
+    const conv = await this.prisma.client.dalleConversation.create({
+      data: { userId: user.userId, title: body.title },
+    });
+    return { data: conv };
+  }
+
   @Get('conversations')
   async listConversations(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
     const rows = await this.prisma.client.dalleConversation.findMany({

@@ -215,6 +215,7 @@ export class MediaController {
   constructor(
     @Inject(MediaService) private readonly mediaService: MediaService,
     @Inject(AppConfigService) private readonly appConfig: AppConfigService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
   ) {}
 
   @Post('upload')
@@ -224,6 +225,35 @@ export class MediaController {
     @Body(new ZodValidationPipe(uploadMediaSchema)) body: UploadMediaInput,
   ) {
     return { data: await this.mediaService.uploadBase64(user.userId, body) };
+  }
+
+  @Get(':id/status')
+  @Realms('customer')
+  async status(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+  ) {
+    if (!UUID_REGEX.test(id)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid media ID' });
+    }
+    const asset = await this.prisma.client.mediaAsset.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        ownerUserId: true,
+        mediaKind: true,
+        mimeType: true,
+        byteSize: true,
+        visibility: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+    if (!asset) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Media asset not found' });
+    if (asset.visibility !== 'public' && asset.ownerUserId !== user.userId) {
+      throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Media access denied' });
+    }
+    return { data: asset };
   }
 
   @Get(':id')
