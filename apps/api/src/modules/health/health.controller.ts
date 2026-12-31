@@ -1,10 +1,12 @@
 import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { ErrorCode } from '@zoomle/contracts';
 import { Public } from '../../common/auth.guards.js';
 import { AppConfigService, PrismaService, RedisService } from '../../infra/infra.module.js';
 
 @Controller('health')
 @Public()
+@SkipThrottle()
 export class HealthController {
   constructor(
     @Inject(AppConfigService) private readonly appConfig: AppConfigService,

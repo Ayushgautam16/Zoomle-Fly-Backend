@@ -72,6 +72,8 @@ export class RedisService implements OnModuleDestroy {
       lazyConnect: true,
       enableReadyCheck: true,
       keepAlive: 10000,
+      connectTimeout: 5000,
+      commandTimeout: 3000,
       ...(useTls ? { tls: { servername: parsed.hostname } } : {}),
     });
     // Prevent unhandled 'error' events (e.g., Upstash idle ECONNRESET) from crashing the API process
