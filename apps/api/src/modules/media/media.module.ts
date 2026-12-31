@@ -57,6 +57,15 @@ export class MediaService {
     process.env.LOCAL_MEDIA_DIR ??
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.local-media-store');
 
+  private readonly supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '') || '';
+  private readonly supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
+  private readonly supabasePublicBucket = process.env.SUPABASE_PUBLIC_BUCKET?.trim() || 'zoomlefly-public';
+  private readonly supabasePrivateBucket = process.env.SUPABASE_PRIVATE_BUCKET?.trim() || 'zoomlefly-private';
+
+  private get useSupabaseStorage(): boolean {
+    return Boolean(this.supabaseUrl && this.supabaseServiceKey);
+  }
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AppConfigService) private readonly appConfig: AppConfigService,
@@ -88,16 +97,37 @@ export class MediaService {
     const id = crypto.randomUUID();
     const ext = detectedMime.split('/')[1] ?? 'bin';
     const objectKey = `${ownerUserId}/${id}.${ext}`;
-    const targetPath = path.join(this.storageDir, `${id}.${ext}`);
+    let bucket = this.appConfig.config.OBJECT_STORAGE_BUCKET;
 
-    await fs.mkdir(this.storageDir, { recursive: true });
-    await fs.writeFile(targetPath, buffer);
+    if (this.useSupabaseStorage) {
+      bucket = input.visibility === 'public' ? this.supabasePublicBucket : this.supabasePrivateBucket;
+      const upRes = await fetch(`${this.supabaseUrl}/storage/v1/object/${bucket}/${objectKey}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.supabaseServiceKey}`,
+          apikey: this.supabaseServiceKey,
+          'Content-Type': detectedMime,
+          'x-upsert': 'true',
+        },
+        body: buffer,
+      });
+      if (!upRes.ok) {
+        throw new BadRequestException({
+          code: ErrorCode.INTERNAL_ERROR,
+          message: 'Remote media upload failed',
+        });
+      }
+    } else {
+      const targetPath = path.join(this.storageDir, `${id}.${ext}`);
+      await fs.mkdir(this.storageDir, { recursive: true });
+      await fs.writeFile(targetPath, buffer);
+    }
 
     const asset = await this.prisma.client.mediaAsset.create({
       data: {
         id,
         ownerUserId,
-        bucket: this.appConfig.config.OBJECT_STORAGE_BUCKET,
+        bucket,
         objectKey,
         mediaKind: isVideo ? 'video' : 'image',
         mimeType: detectedMime,
@@ -153,10 +183,30 @@ export class MediaService {
       }
     }
 
+    if (this.useSupabaseStorage && (asset.bucket === this.supabasePublicBucket || asset.bucket === this.supabasePrivateBucket)) {
+      return {
+        mode: 'supabase' as const,
+        mimeType: asset.mimeType,
+        bucket: asset.bucket,
+        objectKey: asset.objectKey,
+        size: asset.byteSize,
+        visibility: asset.visibility,
+        filePath: '',
+      };
+    }
+
     const ext = asset.mimeType.split('/')[1] ?? 'bin';
     const filePath = path.join(this.storageDir, `${asset.id}.${ext}`);
     const stat = await fs.stat(filePath);
-    return { mimeType: asset.mimeType, filePath, size: stat.size, visibility: asset.visibility };
+    return {
+      mode: 'local' as const,
+      mimeType: asset.mimeType,
+      bucket: asset.bucket,
+      objectKey: asset.objectKey,
+      filePath,
+      size: stat.size,
+      visibility: asset.visibility,
+    };
   }
 }
 
@@ -202,13 +252,44 @@ export class MediaController {
     }
     const file = await this.mediaService.resolveAuthorizedFile(id, viewerId);
 
+    const isPublic = file.visibility === 'public';
     res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    // Strict CORP isolation: cross-origin allowed ONLY for public media assets
+    res.setHeader('Cross-Origin-Resource-Policy', isPublic ? 'cross-origin' : 'same-site');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader(
       'Cache-Control',
-      file.visibility === 'public' ? 'public, max-age=300' : 'private, max-age=300',
+      isPublic ? 'public, max-age=300' : 'private, no-store',
     );
+
+    if (file.mode === 'supabase') {
+      const supaUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '') || '';
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
+      if (isPublic) {
+        res.redirect(302, `${supaUrl}/storage/v1/object/public/${file.bucket}/${file.objectKey}`);
+        return;
+      }
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+      };
+      if (range) headers.Range = range;
+      const upstream = await fetch(
+        `${supaUrl}/storage/v1/object/authenticated/${file.bucket}/${file.objectKey}`,
+        { headers },
+      );
+      if (!upstream.ok && upstream.status !== 206) {
+        throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Media object missing' });
+      }
+      res.status(upstream.status);
+      const cl = upstream.headers.get('content-length');
+      const cr = upstream.headers.get('content-range');
+      if (cl) res.setHeader('Content-Length', cl);
+      if (cr) res.setHeader('Content-Range', cr);
+      const body = Buffer.from(await upstream.arrayBuffer());
+      res.end(body);
+      return;
+    }
 
     if (range) {
       const m = range.match(/bytes=(\d*)-(\d*)/);

@@ -99,8 +99,18 @@ export class AdminUsersController {
   ) {}
 
   @Get()
-  async list(@Query(new ZodValidationPipe(cursorQuerySchema)) query: CursorQueryInput) {
+  async list(@Query(new ZodValidationPipe(cursorQuerySchema)) query: CursorQueryInput, @Query('q') q?: string) {
+    const trimmed = q?.trim();
     const rows = await this.prisma.client.user.findMany({
+      where: trimmed
+        ? {
+            OR: [
+              { email: { contains: trimmed, mode: 'insensitive' } },
+              { profile: { handle: { contains: trimmed, mode: 'insensitive' } } },
+              { profile: { displayName: { contains: trimmed, mode: 'insensitive' } } },
+            ],
+          }
+        : undefined,
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

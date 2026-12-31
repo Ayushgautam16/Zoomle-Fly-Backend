@@ -16,7 +16,7 @@ RUN pnpm install --frozen-lockfile || pnpm install
 FROM deps AS build
 COPY packages/ packages/
 COPY apps/api/ apps/api/
-RUN pnpm --filter @zoomle/api... build
+RUN pnpm --filter @zoomle/database build && pnpm --filter @zoomle/api... build
 
 FROM node:22-alpine AS runner
 RUN addgroup -S zoomle && adduser -S zoomle -G zoomle
@@ -25,5 +25,5 @@ ENV NODE_ENV=production
 COPY --from=build --chown=zoomle:zoomle /app /app
 USER zoomle
 EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD wget -qO- http://localhost:4000/api/v1/health/live || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://localhost:4000/api/v1/health/live || exit 1
 CMD ["node", "apps/api/dist/main.js"]

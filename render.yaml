@@ -1,0 +1,59 @@
+# Zoomlefly Isolated UAT Blueprint (Render Free Docker + Supabase PostgreSQL/Storage + Redis)
+# Deploy safely from GitHub: Ayushgautam16/Zoomle-Fly-Backend
+# Do NOT commit real secrets — supply all sync:false env vars in Render dashboard.
+services:
+  - type: web
+    name: zoomlefly-uat-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: PORT
+        value: "4000"
+      # Explicitly non-production so UAT demo-session allowlist operates while production fails closed
+      - key: NODE_ENV
+        value: staging
+      - key: APP_ENV
+        value: uat
+      - key: DEMO_AUTO_LOGIN_ENABLED
+        value: "true"
+      - key: DEMO_AUTO_LOGIN_EMAIL
+        value: aarav.demo@zoomlefly.local
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SUPABASE_URL
+        value: https://aezmghnqjrlxznyoslrt.supabase.co
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_PUBLIC_BUCKET
+        value: zoomlefly-public
+      - key: SUPABASE_PRIVATE_BUCKET
+        value: zoomlefly-private
+      - key: AUTH_CUSTOMER_ACCESS_SECRET
+        generateValue: true
+      - key: AUTH_CUSTOMER_REFRESH_SECRET
+        generateValue: true
+      - key: AUTH_ADMIN_ACCESS_SECRET
+        generateValue: true
+      - key: AUTH_ADMIN_REFRESH_SECRET
+        generateValue: true
+      - key: AUTH_ADVERTISER_ACCESS_SECRET
+        generateValue: true
+      - key: AUTH_ADVERTISER_REFRESH_SECRET
+        generateValue: true
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: OBJECT_STORAGE_ACCESS_KEY
+        value: supabase-storage-adapter
+      - key: OBJECT_STORAGE_SECRET_KEY
+        value: supabase-storage-adapter
+      - key: OBJECT_STORAGE_BUCKET
+        value: zoomlefly-public
+      - key: CORS_ORIGINS
+        sync: false

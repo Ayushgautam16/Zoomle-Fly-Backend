@@ -1,19 +1,71 @@
-import { Controller, Get, Inject, Query } from '@nestjs/common';
-import { AdminRoles, Realms, RequireMfa } from '../../common/auth.guards.js';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { ErrorCode } from '@zoomle/contracts';
+import { AdminRoles, CurrentUser, Realms, RequireMfa } from '../../common/auth.guards.js';
+import type { RequestWithContext } from '../../common/correlation.middleware.js';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { PrismaService } from '../../infra/infra.module.js';
+import { AuditService } from '../audit/audit.module.js';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const moderateVideoSchema = z.object({
+  status: z.enum(['published', 'restricted', 'removed']),
+  note: z.string().trim().max(500).optional(),
+});
+
+const createCourseAdminSchema = z.object({
+  instructorId: z.string().uuid().optional(),
+  title: z.string().trim().min(3).max(160),
+  description: z.string().trim().max(2000).optional(),
+  category: z.string().trim().min(2).max(40).default('general'),
+  isPremium: z.boolean().default(false),
+});
+
+const createEventAdminSchema = z.object({
+  organizerId: z.string().uuid().optional(),
+  title: z.string().trim().min(3).max(160),
+  description: z.string().trim().max(2000).optional(),
+  venue: z.string().trim().min(2).max(200),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  timezone: z.string().trim().min(2).max(60).default('Asia/Kathmandu'),
+  capacity: z.number().int().min(1).max(100_000).default(100),
+});
+
+const updatePlanAdminSchema = z.object({
+  isActive: z.boolean().optional(),
+  priceInrPaisa: z.number().int().min(0).max(100_000_000).optional(),
+  priceNprPaisa: z.number().int().min(0).max(100_000_000).optional(),
+});
 
 /**
- * Super Admin ecosystem controllers backing every Section 13 UAT management screen:
- * content summary, communities, LMS courses, events, challenges, Zora AI status/stats,
- * separated INR/NPR financial transactions, and platform administration summary.
- * Zero secret keys or TOTP secrets are ever returned.
+ * Super Admin ecosystem controllers backing every Section 09/13 UAT management screen:
+ * content moderation (videos, reels, stories, comments), communities, LMS courses, events,
+ * challenges, Zora AI status/stats, separated INR/NPR financial ledger & subscription plans,
+ * and platform administration summary. Zero secret keys or TOTP secrets are ever returned.
  */
 @Controller('admin')
 @Realms('admin')
 @RequireMfa()
 @AdminRoles('super_admin', 'moderator', 'finance_ops', 'support_agent')
 export class AdminEcosystemController {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
 
   @Get('content/summary')
   async contentSummary() {
@@ -26,7 +78,7 @@ export class AdminEcosystemController {
         this.prisma.client.postComment.count({ where: { deletedAt: null } }),
         this.prisma.client.video.findMany({
           orderBy: { createdAt: 'desc' },
-          take: 20,
+          take: 40,
           select: {
             id: true,
             title: true,
@@ -41,7 +93,7 @@ export class AdminEcosystemController {
         }),
         this.prisma.client.channel.findMany({
           orderBy: { createdAt: 'desc' },
-          take: 20,
+          take: 40,
           select: {
             id: true,
             name: true,
@@ -58,6 +110,73 @@ export class AdminEcosystemController {
         channels,
       },
     };
+  }
+
+  @Patch('videos/:id/moderate')
+  @AdminRoles('super_admin', 'moderator')
+  async moderateVideo(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(moderateVideoSchema)) body: z.infer<typeof moderateVideoSchema>,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
+    }
+    const existing = await this.prisma.client.video.findUnique({ where: { id }, select: { id: true } });
+    if (!existing) {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
+    }
+    const updated = await this.prisma.client.video.update({
+      where: { id },
+      data: { status: body.status },
+      select: { id: true, title: true, kind: true, status: true },
+    });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: `admin.video.${body.status}`,
+      targetType: 'video',
+      targetId: id,
+      metadata: { note: body.note ?? null },
+      ipInet: req.ip,
+    });
+    return { data: updated };
+  }
+
+  @Get('stories')
+  async listStories() {
+    const rows = await this.prisma.client.story.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: {
+        id: true,
+        authorId: true,
+        caption: true,
+        visibility: true,
+        viewsCount: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+    });
+    return { data: rows };
+  }
+
+  @Get('comments')
+  async listComments() {
+    const rows = await this.prisma.client.postComment.findMany({
+      where: { deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        postId: true,
+        body: true,
+        status: true,
+        createdAt: true,
+        author: { select: { profile: { select: { handle: true } } } },
+      },
+    });
+    return { data: rows };
   }
 
   @Get('communities')
@@ -98,6 +217,35 @@ export class AdminEcosystemController {
     return { data: rows };
   }
 
+  @Post('courses')
+  @AdminRoles('super_admin', 'moderator')
+  async createCourse(
+    @Body(new ZodValidationPipe(createCourseAdminSchema)) body: z.infer<typeof createCourseAdminSchema>,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    const course = await this.prisma.client.course.create({
+      data: {
+        instructorId: body.instructorId ?? actor.userId,
+        title: body.title,
+        description: body.description ?? null,
+        category: body.category,
+        isPremium: body.isPremium,
+        status: 'published',
+      },
+      select: { id: true, title: true, category: true, isPremium: true, status: true, createdAt: true },
+    });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.course.created',
+      targetType: 'course',
+      targetId: course.id,
+      metadata: { title: course.title },
+      ipInet: req.ip,
+    });
+    return { data: course };
+  }
+
   @Get('events')
   async listEvents() {
     const rows = await this.prisma.client.event.findMany({
@@ -111,11 +259,59 @@ export class AdminEcosystemController {
         capacity: true,
         registeredCount: true,
         startsAt: true,
+        endsAt: true,
         status: true,
         _count: { select: { registrations: true } },
       },
     });
     return { data: rows };
+  }
+
+  @Post('events')
+  @AdminRoles('super_admin', 'moderator')
+  async createEvent(
+    @Body(new ZodValidationPipe(createEventAdminSchema)) body: z.infer<typeof createEventAdminSchema>,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    const startsAt = new Date(body.startsAt);
+    const endsAt = new Date(body.endsAt);
+    if (endsAt <= startsAt) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'endsAt must be after startsAt' });
+    }
+    const ev = await this.prisma.client.event.create({
+      data: {
+        organizerId: body.organizerId ?? actor.userId,
+        title: body.title,
+        description: body.description ?? null,
+        venue: body.venue,
+        startsAt,
+        endsAt,
+        timezone: body.timezone,
+        capacity: body.capacity,
+        status: 'published',
+      },
+      select: {
+        id: true,
+        title: true,
+        venue: true,
+        timezone: true,
+        startsAt: true,
+        endsAt: true,
+        capacity: true,
+        registeredCount: true,
+        status: true,
+      },
+    });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.event.created',
+      targetType: 'event',
+      targetId: ev.id,
+      metadata: { title: ev.title },
+      ipInet: req.ip,
+    });
+    return { data: ev };
   }
 
   @Get('challenges/overview')
@@ -205,6 +401,36 @@ export class AdminEcosystemController {
         activeSubscriptionsCount: activeSubs,
       },
     };
+  }
+
+  @Patch('subscription-plans/:id')
+  @AdminRoles('super_admin', 'finance_ops')
+  async updatePlan(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updatePlanAdminSchema)) body: z.infer<typeof updatePlanAdminSchema>,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid plan ID' });
+    }
+    const updated = await this.prisma.client.subscriptionPlan.update({
+      where: { id },
+      data: {
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+        ...(body.priceInrPaisa !== undefined ? { priceInrPaisa: body.priceInrPaisa } : {}),
+        ...(body.priceNprPaisa !== undefined ? { priceNprPaisa: body.priceNprPaisa } : {}),
+      },
+    });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.subscription_plan.updated',
+      targetType: 'subscription_plan',
+      targetId: id,
+      metadata: body,
+      ipInet: req.ip,
+    });
+    return { data: updated };
   }
 
   @Get('platform/summary')
