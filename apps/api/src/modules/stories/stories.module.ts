@@ -153,6 +153,43 @@ export class StoriesController {
     return { data: { viewed: true, storyId: id } };
   }
 
+  @Get(':id/views')
+  async listViews(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+  ) {
+    const story = await this.prisma.client.story.findUnique({ where: { id } });
+    if (!story) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Story not found' });
+    if (story.authorId !== user.userId) {
+      throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Only story owner can view viewers' });
+    }
+    const views = await this.prisma.client.storyView.findMany({
+      where: { storyId: id },
+      orderBy: { viewedAt: 'desc' },
+      take: 100,
+    });
+    const viewerIds = views.map((v) => v.viewerId);
+    const profiles = viewerIds.length
+      ? await this.prisma.client.userProfile.findMany({
+          where: { userId: { in: viewerIds } },
+          select: { userId: true, handle: true, displayName: true, avatarAssetId: true },
+        })
+      : [];
+    const pMap = new Map(profiles.map((p) => [p.userId, p]));
+    return {
+      data: views.map((v) => {
+        const p = pMap.get(v.viewerId);
+        return {
+          viewerId: v.viewerId,
+          handle: p?.handle ?? 'member',
+          displayName: p?.displayName ?? 'Zoomlefly Member',
+          avatarUrl: p?.avatarAssetId ? `/api/v1/media/${p.avatarAssetId}` : null,
+          viewedAt: v.viewedAt,
+        };
+      }),
+    };
+  }
+
   @Delete(':id')
   async remove(
     @CurrentUser() user: NonNullable<RequestWithContext['user']>,

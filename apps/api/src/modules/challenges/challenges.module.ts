@@ -58,6 +58,39 @@ export class ChallengesController {
     return { data: rows };
   }
 
+  @Get('leaderboard')
+  async leaderboard() {
+    const grouped = await this.prisma.client.challengeAttempt.groupBy({
+      by: ['userId'],
+      _sum: { score: true },
+      _count: { id: true },
+      orderBy: { _sum: { score: 'desc' } },
+      take: 25,
+    });
+    const userIds = grouped.map((g) => g.userId);
+    const profiles = userIds.length
+      ? await this.prisma.client.userProfile.findMany({
+          where: { userId: { in: userIds } },
+          select: { userId: true, handle: true, displayName: true, avatarAssetId: true },
+        })
+      : [];
+    const pMap = new Map(profiles.map((p) => [p.userId, p]));
+    return {
+      data: grouped.map((g, idx) => {
+        const p = pMap.get(g.userId);
+        return {
+          rank: idx + 1,
+          userId: g.userId,
+          handle: p?.handle ?? 'member',
+          displayName: p?.displayName ?? 'Zoomlefly Member',
+          avatarUrl: p?.avatarAssetId ? `/api/v1/media/${p.avatarAssetId}` : null,
+          totalScore: g._sum.score ?? 0,
+          attemptsCount: g._count.id,
+        };
+      }),
+    };
+  }
+
   @Get(':id')
   async detail(@Param('id') id: string) {
     const ch = await this.prisma.client.challenge.findUnique({

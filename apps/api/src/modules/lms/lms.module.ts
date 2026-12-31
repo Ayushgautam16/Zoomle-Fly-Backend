@@ -65,6 +65,29 @@ export class LmsController {
     return { data: rows };
   }
 
+  @Get('achievements/me')
+  async myAchievements(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
+    const enrollments = await this.prisma.client.courseEnrollment.findMany({
+      where: { userId: user.userId },
+      orderBy: { enrolledAt: 'desc' },
+      include: { course: { select: { id: true, title: true, category: true } } },
+    });
+    const completed = enrollments.filter((e) => e.progressPct >= 100);
+    return {
+      data: {
+        enrolledCount: enrollments.length,
+        completedCount: completed.length,
+        achievements: completed.map((e) => ({
+          courseId: e.courseId,
+          title: e.course.title,
+          category: e.course.category,
+          progressPct: e.progressPct,
+          badge: 'Course Completed',
+        })),
+      },
+    };
+  }
+
   @Get(':id')
   async getCourse(@CurrentUser() user: NonNullable<RequestWithContext['user']>, @Param('id') id: string) {
     const course = await this.prisma.client.course.findUnique({

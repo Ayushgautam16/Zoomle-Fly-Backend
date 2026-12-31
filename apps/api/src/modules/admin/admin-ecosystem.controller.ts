@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -18,6 +19,7 @@ import type { RequestWithContext } from '../../common/correlation.middleware.js'
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { PrismaService } from '../../infra/infra.module.js';
 import { AuditService } from '../audit/audit.module.js';
+import { isDemoAutoLoginAllowed } from '../auth/auth.service.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -49,6 +51,12 @@ const updatePlanAdminSchema = z.object({
   isActive: z.boolean().optional(),
   priceInrPaisa: z.number().int().min(0).max(100_000_000).optional(),
   priceNprPaisa: z.number().int().min(0).max(100_000_000).optional(),
+});
+
+const updateAiQuotasSchema = z.object({
+  freeDailyPrompts: z.number().int().min(0).max(1000),
+  premiumDailyPrompts: z.number().int().min(0).max(5000),
+  maxOutputTokens: z.number().int().min(64).max(1000),
 });
 
 /**
@@ -359,6 +367,33 @@ export class AdminEcosystemController {
     };
   }
 
+  @Put('ai/quotas')
+  @AdminRoles('super_admin')
+  async updateAiQuotas(
+    @Body(new ZodValidationPipe(updateAiQuotasSchema)) body: z.infer<typeof updateAiQuotasSchema>,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    const updated = await this.prisma.client.systemSetting.upsert({
+      where: { key: 'ai.dalle.quotas' },
+      create: {
+        key: 'ai.dalle.quotas',
+        value: body,
+        description: 'Daily Zora AI text prompt limits & output token cap',
+      },
+      update: { value: body },
+    });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.ai.quotas_updated',
+      targetType: 'system_setting',
+      targetId: 'ai.dalle.quotas',
+      metadata: body,
+      ipInet: req.ip,
+    });
+    return { data: updated.value };
+  }
+
   @Get('finance/transactions')
   @AdminRoles('super_admin', 'finance_ops')
   async listTransactions() {
@@ -456,10 +491,7 @@ export class AdminEcosystemController {
         brandName: 'Zoomlefly',
         assistantName: 'Zora AI',
         supportedLocales: ['en', 'hi', 'ne'],
-        demoAutoLoginEnabled:
-          process.env.NODE_ENV !== 'production' &&
-          process.env.APP_ENV !== 'production' &&
-          process.env.DEMO_AUTO_LOGIN_ENABLED === 'true',
+        demoAutoLoginEnabled: isDemoAutoLoginAllowed(process.env),
         adminStaff,
         settings,
       },

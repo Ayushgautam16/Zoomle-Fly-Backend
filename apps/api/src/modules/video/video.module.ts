@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -211,6 +212,13 @@ export class VideoController {
         },
       })),
     };
+  }
+
+  @Delete('videos/history/me')
+  @HttpCode(HttpStatus.OK)
+  async clearHistory(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
+    const res = await this.prisma.client.videoWatchHistory.deleteMany({ where: { userId: user.userId } });
+    return { data: { cleared: res.count } };
   }
 
   @Get('videos/:id')

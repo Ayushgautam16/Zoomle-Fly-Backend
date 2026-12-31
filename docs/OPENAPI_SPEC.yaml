@@ -1070,7 +1070,7 @@ paths:
           description: View recorded
   /stories/{storyId}/views:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Stories]
       summary: Author-only list of story viewers
       parameters:
@@ -1410,7 +1410,7 @@ paths:
           description: Enrolled
   /courses/achievements/me:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Learning (LMS)]
       summary: List current user LMS achievements
       responses:
@@ -1434,7 +1434,7 @@ paths:
           description: Registration cancelled
   /events/{eventId}/attendees:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Events]
       summary: Organizer/Admin-only attendee list (restricted PII)
       parameters:
@@ -1464,7 +1464,7 @@ paths:
           description: Challenge prompt returned
   /challenges/leaderboard:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Challenges (Section 14A)]
       summary: Non-monetary challenge participation leaderboard
       responses:
@@ -2817,6 +2817,17 @@ paths:
         "401":
           $ref: "#/components/responses/ErrorResponse"
   /videos/history/me:
+    delete:
+      tags: [Videos & Channels]
+      x-implementation-status: implemented
+      summary: "Clear own video watch history"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Watch history cleared
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     get:
       tags: [Videos & Channels]
       x-implementation-status: implemented
@@ -2826,6 +2837,19 @@ paths:
       responses:
         "200":
           description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/ai/quotas:
+    put:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Update daily Zora AI prompt limits and output token cap"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Quotas updated and audited
         "401":
           $ref: "#/components/responses/ErrorResponse"
 

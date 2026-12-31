@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -105,6 +106,40 @@ export class EventsController {
       }
     });
     return { data: { registered: false, eventId: id } };
+  }
+
+  @Get(':id/attendees')
+  async attendees(@CurrentUser() user: NonNullable<RequestWithContext['user']>, @Param('id') id: string) {
+    const event = await this.prisma.client.event.findUnique({ where: { id }, select: { id: true, organizerId: true } });
+    if (!event) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Event not found' });
+    if (event.organizerId !== user.userId) {
+      throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Only event organizer can view attendees' });
+    }
+    const regs = await this.prisma.client.eventRegistration.findMany({
+      where: { eventId: id },
+      orderBy: { registeredAt: 'desc' },
+      take: 100,
+      select: { userId: true, registeredAt: true },
+    });
+    const userIds = regs.map((r) => r.userId);
+    const profiles = userIds.length
+      ? await this.prisma.client.userProfile.findMany({
+          where: { userId: { in: userIds } },
+          select: { userId: true, handle: true, displayName: true },
+        })
+      : [];
+    const pMap = new Map(profiles.map((p) => [p.userId, p]));
+    return {
+      data: regs.map((r) => {
+        const p = pMap.get(r.userId);
+        return {
+          userId: r.userId,
+          handle: p?.handle ?? 'member',
+          displayName: p?.displayName ?? 'Zoomlefly Member',
+          registeredAt: r.registeredAt,
+        };
+      }),
+    };
   }
 }
 
