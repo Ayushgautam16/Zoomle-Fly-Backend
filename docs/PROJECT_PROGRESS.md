@@ -1,12 +1,12 @@
 # Zoomle Fly — Project Progress Tracker
 
-**Last Updated**: 2026-12-31 *(v1.3 Final — Reconciled Audit)*  
+**Last Updated**: 2026-12-31 *(v1.4 — Dependency Remediation, 182 Live APIs, OpenNext Worker & Emulator Visual Pass)*  
 **Workspace**: `/Users/ayush/Documents/Zoomlefly` *(Master Spec notes `~/Documents/Zoomle-Fly`)*  
 **Governing Scope**: Revised ₹3,80,000 Quotation (`10 Dec 2026`, ~187 requirement points, 80–110 days) *(Original PDFs missing from `~/Downloads/`; derived from preserved `docs/reference/` & Phase 1 docs)*  
-**Current Weighted Progress** *(see root `FRESH_COMPLETION_AUDIT_V1_3.md` for full 12-domain table)*:
-- **Implemented Completion**: **`70.52%`** *(was `67.4%` in v1.2, `54.59%` on 29 Dec)*
-- **Verified Functional Completion**: **`57.91%`** *(was `56.3%` in v1.2, `46.48%` on 29 Dec)*
-- **Automated Tests Passing**: **`45/45`** (`13/13` Backend unit incl. `170/170` OpenAPI parity + `9/9` Backend integration + `11/11` E2E + `6/6` Web contract + `6/6` Mobile unit)
+**Current Weighted Progress** *(see root `FRESH_COMPLETION_AUDIT_V1_4.md` for full 12-domain table)*:
+- **Implemented Completion**: **`73.72%`** *(was `70.52%` in v1.3, `67.4%` in v1.2)*
+- **Verified Functional Completion**: **`63.76%`** *(was `57.91%` in v1.3, `56.3%` in v1.2)*
+- **Automated Tests Passing**: **`46/46`** (`13/13` BE unit incl. `182/182` OpenAPI parity + `10/10` BE integration + `11/11` E2E + `6/6` Web + `6/6` Mobile) · **Expo Doctor `20/20`** · **Mobile HIGH CVEs: `0`**
 
 ---
 

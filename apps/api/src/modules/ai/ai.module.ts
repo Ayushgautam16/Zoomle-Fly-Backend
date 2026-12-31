@@ -11,8 +11,11 @@ import {
   NotFoundException,
   Param,
   Post,
+  Req,
+  Res,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ErrorCode } from '@zoomle/contracts';
 import { CurrentUser, Realms } from '../../common/auth.guards.js';
@@ -181,6 +184,8 @@ export class DalleAiController {
   async ask(
     @CurrentUser() user: NonNullable<RequestWithContext['user']>,
     @Body(new ZodValidationPipe(askDalleSchema)) body: z.infer<typeof askDalleSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
     const quota = await this.getQuotaForUser(user.userId);
     if (quota.usedToday >= quota.dailyLimit) {
@@ -228,6 +233,10 @@ export class DalleAiController {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    req.on('close', onClose);
     try {
       if (cfg.provider === 'gemini') {
         const contents = [
@@ -296,6 +305,7 @@ export class DalleAiController {
         message: 'AI provider request failed or timed out. Please retry.',
       });
     } finally {
+      req.off('close', onClose);
       clearTimeout(timeout);
     }
 
