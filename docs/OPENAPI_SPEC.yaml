@@ -104,6 +104,7 @@ paths:
 
   /auth/oauth/google:
     post:
+      x-implementation-status: planned
       tags: [Auth]
       security: []
       summary: Google Sign-In ID token exchange
@@ -113,6 +114,7 @@ paths:
 
   /auth/oauth/apple:
     post:
+      x-implementation-status: planned
       tags: [Auth]
       security: []
       summary: Apple Sign-In identity token exchange (iOS & Web)
@@ -153,6 +155,7 @@ paths:
 
   /users/{userId}/follow:
     post:
+      x-implementation-status: planned
       tags: [Users & Social]
       summary: Follow user or send follow request if private
       parameters:
@@ -161,6 +164,7 @@ paths:
         "200":
           description: Follow state updated
     delete:
+      x-implementation-status: planned
       tags: [Users & Social]
       summary: Unfollow user
       parameters:
@@ -170,6 +174,23 @@ paths:
           description: Unfollowed
 
   /users/{userId}/block:
+    delete:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "DELETE users userId block (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     post:
       tags: [Users & Social]
       summary: Bidirectionally block user and sever follow relationships
@@ -181,6 +202,7 @@ paths:
 
   /feed/home:
     get:
+      x-implementation-status: planned
       tags: [Feed & Posts]
       summary: Cursor-paginated Home Feed with AdMob slot metadata & approved Custom Ads
       parameters:
@@ -242,6 +264,17 @@ paths:
           $ref: "#/components/responses/CursorListOk"
 
   /videos:
+    post:
+      tags: [Videos & Channels]
+      x-implementation-status: implemented
+      summary: "POST videos (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     get:
       tags: [Videos & Channels]
       summary: Long-form video catalog
@@ -254,6 +287,7 @@ paths:
 
   /videos/{videoId}/watch-progress:
     put:
+      x-implementation-status: planned
       tags: [Videos & Channels]
       summary: Upsert watch history playback position
       parameters:
@@ -268,6 +302,17 @@ paths:
           description: Watch history updated
 
   /channels:
+    get:
+      tags: [Videos & Channels]
+      x-implementation-status: implemented
+      summary: "GET channels (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     post:
       tags: [Videos & Channels]
       summary: Create channel owned by normal user profile
@@ -277,6 +322,7 @@ paths:
 
   /media/presign:
     post:
+      x-implementation-status: planned
       tags: [Media]
       summary: Request pre-signed S3/R2 PUT URL for direct client upload
       responses:
@@ -285,6 +331,7 @@ paths:
 
   /media/complete:
     post:
+      x-implementation-status: planned
       tags: [Media]
       summary: Finalize direct upload and enqueue media-worker verification/transcoding
       responses:
@@ -293,6 +340,7 @@ paths:
 
   /conversations:
     get:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: List user 1:1 conversations (cursor paginated)
       parameters:
@@ -302,6 +350,7 @@ paths:
         "200":
           $ref: "#/components/responses/CursorListOk"
     post:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: Get or create 1:1 conversation (enforces blocks & Messaging Lock)
       responses:
@@ -310,6 +359,7 @@ paths:
 
   /conversations/{conversationId}/messages:
     get:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: Fetch messages in 1:1 conversation
       parameters:
@@ -320,6 +370,7 @@ paths:
         "200":
           $ref: "#/components/responses/CursorListOk"
     post:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: Send 1:1 message (REST fallback / attachment send, idempotent)
       parameters:
@@ -358,6 +409,17 @@ paths:
           description: Community created
 
   /courses:
+    post:
+      tags: [Learning (LMS)]
+      x-implementation-status: implemented
+      summary: "POST courses (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     get:
       tags: [Learning (LMS)]
       summary: Browse published LMS courses
@@ -390,6 +452,17 @@ paths:
           description: Progress updated
 
   /events:
+    post:
+      tags: [Events]
+      x-implementation-status: implemented
+      summary: "POST events (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     get:
       tags: [Events]
       summary: List published events
@@ -401,6 +474,23 @@ paths:
           $ref: "#/components/responses/CursorListOk"
 
   /events/{eventId}/register:
+    delete:
+      tags: [Events]
+      x-implementation-status: implemented
+      summary: "DELETE events id register (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     post:
       tags: [Events]
       summary: Atomically register seat using PostgreSQL SELECT FOR UPDATE
@@ -450,6 +540,7 @@ paths:
         "200":
           $ref: "#/components/responses/CursorListOk"
     post:
+      x-implementation-status: planned
       tags: [Dalle AI]
       summary: Send text prompt to Dalle AI Assistant (rate & tier quota metered)
       responses:
@@ -470,6 +561,7 @@ paths:
 
   /payments/webhooks/{gateway}:
     post:
+      x-implementation-status: planned
       tags: [Payments & Subscriptions]
       security: []
       summary: Gateway webhook receiver (razorpay, cashfree, esewa, khalti)
@@ -494,6 +586,7 @@ paths:
 
   /subscriptions/iap/verify:
     post:
+      x-implementation-status: planned
       tags: [Payments & Subscriptions]
       summary: Verify Google Play Billing purchaseToken or Apple StoreKit 2 JWS transaction
       parameters:
@@ -530,6 +623,7 @@ paths:
 
   /admob/reward-sessions:
     post:
+      x-implementation-status: planned
       tags: [Google AdMob & SSV]
       summary: Start Rewarded Ad-Free Reels session (e.g., 2/3/5 ads -> 10/20/30 min)
       parameters:
@@ -571,6 +665,17 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
 
   /admin/admob/config:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin admob config (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     put:
       tags: [Super Admin]
       security:
@@ -582,6 +687,7 @@ paths:
 
   /admin/custom-ads/{campaignId}/review:
     post:
+      x-implementation-status: planned
       tags: [Super Admin]
       security:
         - AdminCookieAuth: []
@@ -599,6 +705,7 @@ paths:
 
   /auth/otp/request:
     post:
+      x-implementation-status: planned
       tags: [Auth]
       security: []
       summary: Request email or SMS verification OTP
@@ -705,6 +812,7 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
   /users/me/follow-requests:
     get:
+      x-implementation-status: planned
       tags: [Users & Social]
       summary: List pending follow requests for private account
       parameters:
@@ -715,6 +823,7 @@ paths:
           $ref: "#/components/responses/CursorListOk"
   /users/me/follow-requests/{requestId}/respond:
     post:
+      x-implementation-status: planned
       tags: [Users & Social]
       summary: Accept or reject an incoming follow request
       parameters:
@@ -729,6 +838,7 @@ paths:
           description: Follow request processed
   /users/{userId}/followers:
     get:
+      x-implementation-status: planned
       tags: [Users & Social]
       summary: Cursor-paginated followers list
       parameters:
@@ -739,6 +849,7 @@ paths:
           $ref: "#/components/responses/CursorListOk"
   /users/{userId}/following:
     get:
+      x-implementation-status: planned
       tags: [Users & Social]
       summary: Cursor-paginated following list
       parameters:
@@ -773,6 +884,7 @@ paths:
           description: Moderation report filed
   /search:
     get:
+      x-implementation-status: planned
       tags: [Users & Social]
       summary: Block-filtered unified search (users, posts, videos, communities, courses, events)
       parameters:
@@ -794,6 +906,7 @@ paths:
 
   /feed/explore:
     get:
+      x-implementation-status: planned
       tags: [Feed & Posts]
       summary: Explore discovery feed
       parameters:
@@ -828,6 +941,7 @@ paths:
           description: Post deleted
   /posts/{postId}/bookmark:
     post:
+      x-implementation-status: planned
       tags: [Feed & Posts]
       summary: Bookmark post
       parameters:
@@ -836,6 +950,7 @@ paths:
         "200":
           description: Bookmarked
     delete:
+      x-implementation-status: planned
       tags: [Feed & Posts]
       summary: Remove bookmark
       parameters:
@@ -880,6 +995,7 @@ paths:
           description: Comment created
   /comments/{commentId}/like:
     post:
+      x-implementation-status: planned
       tags: [Feed & Posts]
       summary: Like comment
       parameters:
@@ -893,6 +1009,7 @@ paths:
         "200":
           description: Liked
     delete:
+      x-implementation-status: planned
       tags: [Feed & Posts]
       summary: Unlike comment
       parameters:
@@ -906,6 +1023,23 @@ paths:
         "204":
           description: Unliked
   /comments/{commentId}:
+    patch:
+      tags: [Feed & Posts]
+      x-implementation-status: implemented
+      summary: "PATCH comments id (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     delete:
       tags: [Feed & Posts]
       summary: Delete owned comment
@@ -936,6 +1070,7 @@ paths:
           description: View recorded
   /stories/{storyId}/views:
     get:
+      x-implementation-status: planned
       tags: [Stories]
       summary: Author-only list of story viewers
       parameters:
@@ -979,6 +1114,7 @@ paths:
           description: Video metadata and HLS URL
   /videos/{videoId}/like:
     post:
+      x-implementation-status: planned
       tags: [Videos & Channels]
       summary: Like video or reel
       parameters:
@@ -992,6 +1128,7 @@ paths:
         "200":
           description: Liked
     delete:
+      x-implementation-status: planned
       tags: [Videos & Channels]
       summary: Unlike video or reel
       parameters:
@@ -1006,6 +1143,7 @@ paths:
           description: Unliked
   /videos/watch-history:
     get:
+      x-implementation-status: planned
       tags: [Videos & Channels]
       summary: List authenticated user watch history
       parameters:
@@ -1014,6 +1152,7 @@ paths:
         "200":
           $ref: "#/components/responses/CursorListOk"
     delete:
+      x-implementation-status: planned
       tags: [Videos & Channels]
       summary: Clear user watch history
       responses:
@@ -1048,6 +1187,7 @@ paths:
           description: Channel updated
   /channels/{channelId}/subscribe:
     post:
+      x-implementation-status: planned
       tags: [Videos & Channels]
       summary: Subscribe to channel
       parameters:
@@ -1061,6 +1201,7 @@ paths:
         "200":
           description: Subscribed
     delete:
+      x-implementation-status: planned
       tags: [Videos & Channels]
       summary: Unsubscribe from channel
       parameters:
@@ -1075,6 +1216,7 @@ paths:
           description: Unsubscribed
   /media/{assetId}/status:
     get:
+      x-implementation-status: planned
       tags: [Media]
       summary: Poll media processing/transcode status
       parameters:
@@ -1090,6 +1232,7 @@ paths:
 
   /conversations/search:
     get:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: Search 1:1 conversations and messages belonging to current user
       parameters:
@@ -1104,6 +1247,7 @@ paths:
           $ref: "#/components/responses/CursorListOk"
   /conversations/{conversationId}/read:
     post:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: Mark 1:1 conversation messages read
       parameters:
@@ -1113,6 +1257,7 @@ paths:
           description: Read watermark updated
   /conversations/{conversationId}/lock:
     put:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: Configure conversation messaging lock preferences
       parameters:
@@ -1122,6 +1267,7 @@ paths:
           description: Lock preference saved
   /messages/{messageId}:
     delete:
+      x-implementation-status: planned
       tags: [Messaging]
       summary: Delete owned message
       parameters:
@@ -1137,6 +1283,7 @@ paths:
 
   /notifications/read:
     post:
+      x-implementation-status: planned
       tags: [Notifications]
       summary: Mark notifications read
       responses:
@@ -1144,12 +1291,14 @@ paths:
           description: Notifications marked read
   /notifications/push-tokens:
     post:
+      x-implementation-status: planned
       tags: [Notifications]
       summary: Register FCM/APNs device push token
       responses:
         "201":
           description: Device token registered
     delete:
+      x-implementation-status: planned
       tags: [Notifications]
       summary: Unregister device push token on logout
       responses:
@@ -1158,6 +1307,7 @@ paths:
 
   /communities/{communityId}:
     get:
+      x-implementation-status: planned
       tags: [Communities]
       summary: Community details and feed access check
       parameters:
@@ -1171,6 +1321,7 @@ paths:
         "200":
           description: Community details
     patch:
+      x-implementation-status: planned
       tags: [Communities]
       summary: Update community settings/rules (Owner/Admin scoped)
       parameters:
@@ -1185,6 +1336,7 @@ paths:
           description: Community updated
   /communities/{communityId}/membership:
     post:
+      x-implementation-status: planned
       tags: [Communities]
       summary: Join public community or submit join request for private community
       parameters:
@@ -1198,6 +1350,7 @@ paths:
         "200":
           description: Joined or request pending
     delete:
+      x-implementation-status: planned
       tags: [Communities]
       summary: Leave community
       parameters:
@@ -1212,6 +1365,7 @@ paths:
           description: Left community
   /communities/{communityId}/members/{userId}/moderate:
     post:
+      x-implementation-status: planned
       tags: [Communities]
       summary: Approve/reject/remove member or assign scoped moderator role
       parameters:
@@ -1256,6 +1410,7 @@ paths:
           description: Enrolled
   /courses/achievements/me:
     get:
+      x-implementation-status: planned
       tags: [Learning (LMS)]
       summary: List current user LMS achievements
       responses:
@@ -1264,6 +1419,7 @@ paths:
 
   /events/{eventId}/register-cancel:
     delete:
+      x-implementation-status: planned
       tags: [Events]
       summary: Cancel event registration and release atomic capacity seat
       parameters:
@@ -1278,6 +1434,7 @@ paths:
           description: Registration cancelled
   /events/{eventId}/attendees:
     get:
+      x-implementation-status: planned
       tags: [Events]
       summary: Organizer/Admin-only attendee list (restricted PII)
       parameters:
@@ -1307,6 +1464,7 @@ paths:
           description: Challenge prompt returned
   /challenges/leaderboard:
     get:
+      x-implementation-status: planned
       tags: [Challenges (Section 14A)]
       summary: Non-monetary challenge participation leaderboard
       responses:
@@ -1340,6 +1498,7 @@ paths:
 
   /payments/verify:
     post:
+      x-implementation-status: planned
       tags: [Payments & Subscriptions]
       summary: Trigger authoritative server-to-server payment verification
       responses:
@@ -1354,6 +1513,7 @@ paths:
           description: Entitlement state returned
   /subscriptions/iap/webhooks/{store}:
     post:
+      x-implementation-status: planned
       tags: [Payments & Subscriptions]
       security: []
       summary: Google Play RTDN & Apple App Store Server Notifications v2 webhook
@@ -1370,6 +1530,7 @@ paths:
 
   /advertiser/campaigns/{campaignId}/submit:
     post:
+      x-implementation-status: planned
       tags: [Custom Ads & Advertiser]
       security:
         - AdvertiserCookieAuth: []
@@ -1386,6 +1547,7 @@ paths:
           description: Submitted for review
   /advertiser/campaigns/{campaignId}/pause:
     post:
+      x-implementation-status: planned
       tags: [Custom Ads & Advertiser]
       security:
         - AdvertiserCookieAuth: []
@@ -1425,6 +1587,7 @@ paths:
           description: Eligible custom ad or null
   /ads/custom/{campaignId}/events:
     post:
+      x-implementation-status: planned
       tags: [Custom Ads & Advertiser]
       summary: Record deduplicated custom ad impression or click event
       parameters:
@@ -1478,6 +1641,7 @@ paths:
           $ref: "#/components/responses/CursorListOk"
   /admin/reports/{reportId}/resolve:
     post:
+      x-implementation-status: planned
       tags: [Super Admin]
       security:
         - AdminCookieAuth: []
@@ -1503,6 +1667,7 @@ paths:
           description: AdMob reporting snapshots
   /admin/payments/ledgers:
     get:
+      x-implementation-status: planned
       tags: [Super Admin]
       security:
         - AdminCookieAuth: []
@@ -1521,6 +1686,7 @@ paths:
           $ref: "#/components/responses/CursorListOk"
   /admin/dlq:
     get:
+      x-implementation-status: planned
       tags: [Super Admin]
       security:
         - AdminCookieAuth: []
@@ -1528,6 +1694,1140 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/CursorListOk"
+
+  # --- Auto-reconciled v1.3 live NestJS endpoints ---
+  /admin/advertisers:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin advertisers (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/advertisers/{id}/status:
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PATCH admin advertisers id status (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/ai/overview:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin ai overview (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/auth/logout:
+    post:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "POST admin auth logout (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/auth/me:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin auth me (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/auth/refresh:
+    post:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "POST admin auth refresh (synced from NestJS controller)"
+      security: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/campaigns:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin campaigns (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/campaigns/{id}/status:
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PATCH admin campaigns id status (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/challenges:
+    post:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "POST admin challenges (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/challenges/overview:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin challenges overview (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/comments:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin comments (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/comments/{id}/moderate:
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PATCH admin comments id moderate (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/communities:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin communities (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/content/summary:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin content summary (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/courses:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin courses (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "POST admin courses (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/events:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin events (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "POST admin events (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/finance/summary:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin finance summary (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/finance/transactions:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin finance transactions (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/platform/summary:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin platform summary (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/posts:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin posts (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/posts/{id}:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin posts id (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/posts/{id}/moderate:
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PATCH admin posts id moderate (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/reports/{id}:
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PATCH admin reports id (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/stories:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin stories (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/subscription-plans/{id}:
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PATCH admin subscription-plans id (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/system-settings:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "GET admin system-settings (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/system-settings/{key}:
+    put:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PUT admin system-settings key (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /admin/videos/{id}/moderate:
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "PATCH admin videos id moderate (synced from NestJS controller)"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /ads/{campaignId}/events:
+    post:
+      tags: [Custom Ads & Advertiser]
+      x-implementation-status: implemented
+      summary: "POST ads campaignId events (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /advertiser/auth/logout:
+    post:
+      tags: [Custom Ads & Advertiser]
+      x-implementation-status: implemented
+      summary: "POST advertiser auth logout (synced from NestJS controller)"
+      security:
+        - AdvertiserCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /advertiser/auth/me:
+    get:
+      tags: [Custom Ads & Advertiser]
+      x-implementation-status: implemented
+      summary: "GET advertiser auth me (synced from NestJS controller)"
+      security:
+        - AdvertiserCookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /advertiser/auth/refresh:
+    post:
+      tags: [Custom Ads & Advertiser]
+      x-implementation-status: implemented
+      summary: "POST advertiser auth refresh (synced from NestJS controller)"
+      security: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /advertiser/campaigns/{id}:
+    patch:
+      tags: [Custom Ads & Advertiser]
+      x-implementation-status: implemented
+      summary: "PATCH advertiser campaigns id (synced from NestJS controller)"
+      security:
+        - AdvertiserCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /ai/dalle/ask:
+    post:
+      tags: [Dalle AI]
+      x-implementation-status: implemented
+      summary: "POST ai dalle ask (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /ai/dalle/status:
+    get:
+      tags: [Dalle AI]
+      x-implementation-status: implemented
+      summary: "GET ai dalle status (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/demo-personas:
+    get:
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: "GET auth demo-personas (synced from NestJS controller)"
+      security: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/demo-session:
+    post:
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: "POST auth demo-session (synced from NestJS controller)"
+      security: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/me:
+    get:
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: "GET auth me (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /auth/otp/send:
+    post:
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: "POST auth otp send (synced from NestJS controller)"
+      security: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /challenges/history/me:
+    get:
+      tags: [Challenges (Section 14A)]
+      x-implementation-status: implemented
+      summary: "GET challenges history me (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /communities/{id}/join:
+    post:
+      tags: [Communities]
+      x-implementation-status: implemented
+      summary: "POST communities id join (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /communities/{id}/leave:
+    delete:
+      tags: [Communities]
+      x-implementation-status: implemented
+      summary: "DELETE communities id leave (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /communities/{id}/posts:
+    get:
+      tags: [Communities]
+      x-implementation-status: implemented
+      summary: "GET communities id posts (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      tags: [Communities]
+      x-implementation-status: implemented
+      summary: "POST communities id posts (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /courses/{id}/lessons:
+    post:
+      tags: [Learning (LMS)]
+      x-implementation-status: implemented
+      summary: "POST courses id lessons (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /feed:
+    get:
+      tags: [Feed & Posts]
+      x-implementation-status: implemented
+      summary: "GET feed (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /media/{id}:
+    get:
+      tags: [Media]
+      x-implementation-status: implemented
+      summary: "GET media id (synced from NestJS controller)"
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /media/upload:
+    post:
+      tags: [Media]
+      x-implementation-status: implemented
+      summary: "POST media upload (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /messages/conversations:
+    post:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "POST messages conversations (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    get:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "GET messages conversations (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /messages/conversations/{id}:
+    get:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "GET messages conversations id (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "POST messages conversations id (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /messages/conversations/{id}/lock:
+    post:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "POST messages conversations id lock (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "DELETE messages conversations id lock (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /messages/conversations/{id}/unlock:
+    post:
+      tags: [Messaging]
+      x-implementation-status: implemented
+      summary: "POST messages conversations id unlock (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      x-implementation-status: implemented
+      summary: "POST notifications id read (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      x-implementation-status: implemented
+      summary: "POST notifications read-all (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /payments/orders/me:
+    get:
+      tags: [Payments & Subscriptions]
+      x-implementation-status: implemented
+      summary: "GET payments orders me (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /posts/{id}/share:
+    post:
+      tags: [Feed & Posts]
+      x-implementation-status: implemented
+      summary: "POST posts id share (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /posts/mine:
+    get:
+      tags: [Feed & Posts]
+      x-implementation-status: implemented
+      summary: "GET posts mine (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /rewards/entitlements/me:
+    get:
+      tags: [Google AdMob & SSV]
+      x-implementation-status: implemented
+      summary: "GET rewards entitlements me (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /rewards/sessions:
+    post:
+      tags: [Google AdMob & SSV]
+      x-implementation-status: implemented
+      summary: "POST rewards sessions (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/{userId}/followers:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET social userId followers (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/{userId}/following:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET social userId following (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/follow-requests:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET social follow-requests (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/follow-requests/{userId}/accept:
+    post:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "POST social follow-requests userId accept (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/follow-requests/{userId}/reject:
+    post:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "POST social follow-requests userId reject (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/follow/{userId}:
+    post:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "POST social follow userId (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "DELETE social follow userId (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/search:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET social search (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /social/suggested:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET social suggested (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /users/me/blocks:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET users me blocks (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /users/me/mutes:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET users me mutes (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /users/me/preferences:
+    patch:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "PATCH users me preferences (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /users/me/privacy:
+    get:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "GET users me privacy (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Users & Social]
+      x-implementation-status: implemented
+      summary: "PATCH users me privacy (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /videos/{id}/progress:
+    post:
+      tags: [Videos & Channels]
+      x-implementation-status: implemented
+      summary: "POST videos id progress (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /videos/history/me:
+    get:
+      tags: [Videos & Channels]
+      x-implementation-status: implemented
+      summary: "GET videos history me (synced from NestJS controller)"
+      security:
+        - CustomerBearerAuth: []
+      responses:
+        "200":
+          description: Successful response
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
 
 components:
   securitySchemes:
