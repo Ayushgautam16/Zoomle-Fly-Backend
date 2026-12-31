@@ -47,8 +47,8 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
 
-  await app.listen(config.PORT);
-  logger.info({ port: config.PORT, env: config.APP_ENV }, 'Zoomle Fly API listening');
+  await app.listen(config.PORT, '0.0.0.0');
+  logger.info({ port: config.PORT, env: config.APP_ENV }, 'Zoomlefly API listening');
 }
 
 bootstrap().catch((err) => {

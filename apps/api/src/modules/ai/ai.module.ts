@@ -173,7 +173,7 @@ export class DalleAiController {
     const quota = await this.getQuotaForUser(user.userId);
     if (quota.usedToday >= quota.dailyLimit) {
       throw new HttpException(
-        { code: ErrorCode.RATE_LIMITED, message: 'Daily Dalle AI prompt limit reached' },
+        { code: ErrorCode.RATE_LIMITED, message: 'Daily Zora AI prompt limit reached' },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -183,7 +183,7 @@ export class DalleAiController {
       throw new ServiceUnavailableException({
         code: ErrorCode.SERVICE_UNAVAILABLE,
         message: !cfg.configured
-          ? 'Dalle AI text assistant provider credentials are not configured in this environment.'
+          ? 'Zora AI text assistant provider credentials are not configured in this environment.'
           : 'Live paid LLM calls require explicit owner authorization (AI_LIVE_ENABLED=true and verified model ID).',
       });
     }
@@ -200,7 +200,15 @@ export class DalleAiController {
       throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Conversation not found' });
     }
 
-    const systemPrompt = `You are Dalle, the helpful text-only assistant inside Zoomle Fly (social, video, learning, events, and quizzes app for India and Nepal). Respond concisely in ${body.language === 'hi' ? 'Hindi' : body.language === 'ne' ? 'Nepali' : 'English'}. Never claim to generate images or audio.`;
+    const priorMessages = await this.prisma.client.dalleMessage.findMany({
+      where: { conversationId: conv.id },
+      orderBy: { createdAt: 'desc' },
+      take: 16,
+      select: { role: true, content: true },
+    });
+    const history = priorMessages.reverse();
+
+    const systemPrompt = `You are Zora AI, the helpful text-only assistant inside Zoomlefly (social, video, learning, events, and quizzes app for India and Nepal). Respond concisely in ${body.language === 'hi' ? 'Hindi' : body.language === 'ne' ? 'Nepali' : 'English'}. Never claim to generate images or audio.`;
 
     let replyText = '';
     let inputTokens = 0;
@@ -210,6 +218,13 @@ export class DalleAiController {
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
       if (cfg.provider === 'gemini') {
+        const contents = [
+          ...history.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }],
+          })),
+          { role: 'user', parts: [{ text: body.prompt }] },
+        ];
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
           {
@@ -217,7 +232,7 @@ export class DalleAiController {
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: 'user', parts: [{ text: body.prompt }] }],
+              contents,
               generationConfig: { maxOutputTokens: quota.maxOutputTokens },
             }),
             signal: controller.signal,
@@ -234,15 +249,17 @@ export class DalleAiController {
         inputTokens = json.usageMetadata?.promptTokenCount ?? 0;
         outputTokens = json.usageMetadata?.candidatesTokenCount ?? 0;
       } else {
+        const messages = [
+          { role: 'system', content: systemPrompt },
+          ...history.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
+          { role: 'user', content: body.prompt },
+        ];
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
           body: JSON.stringify({
             model: cfg.model,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: body.prompt },
-            ],
+            messages,
             max_tokens: quota.maxOutputTokens,
           }),
           signal: controller.signal,

@@ -13,6 +13,7 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+  COOKIE_SAMESITE: z.enum(['lax', 'none']).default('lax'),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
@@ -56,6 +57,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   if (corsOriginList.includes('*')) {
     throw new Error('Wildcard CORS origin (*) is forbidden by security policy');
+  }
+  if (parsed.data.COOKIE_SAMESITE === 'none' && !parsed.data.COOKIE_SECURE) {
+    throw new Error('COOKIE_SAMESITE=none requires COOKIE_SECURE=true');
   }
 
   const config: AppConfig = {

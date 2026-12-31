@@ -322,7 +322,7 @@ export class AuthController {
     });
     res.cookie(REALM_COOKIE_NAMES.admin.access, verified.accessToken, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: this.appConfig.config.COOKIE_SAMESITE,
       secure: Boolean(this.appConfig.config.COOKIE_SECURE),
       maxAge: verified.expiresInSeconds * 1000,
       path: '/',
@@ -448,23 +448,24 @@ export class AuthController {
   private setSessionCookies(res: Response, realm: AuthRealm, session: IssuedSessionResult): void {
     const names = REALM_COOKIE_NAMES[realm];
     const secure = Boolean(this.appConfig.config.COOKIE_SECURE);
+    const sameSite = this.appConfig.config.COOKIE_SAMESITE;
     res.cookie(names.access, session.accessToken, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite,
       secure,
       maxAge: session.expiresInSeconds * 1000,
       path: '/',
     });
     res.cookie(names.refresh, session.refreshToken, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite,
       secure,
       maxAge: 30 * 86_400_000,
       path: '/',
     });
     res.cookie(names.csrf, session.csrfToken, {
       httpOnly: false,
-      sameSite: 'lax',
+      sameSite,
       secure,
       maxAge: 30 * 86_400_000,
       path: '/',
@@ -473,8 +474,13 @@ export class AuthController {
 
   private clearSessionCookies(res: Response, realm: AuthRealm): void {
     const names = REALM_COOKIE_NAMES[realm];
-    res.clearCookie(names.access, { path: '/' });
-    res.clearCookie(names.refresh, { path: '/' });
-    res.clearCookie(names.csrf, { path: '/' });
+    const opts = {
+      path: '/',
+      sameSite: this.appConfig.config.COOKIE_SAMESITE,
+      secure: Boolean(this.appConfig.config.COOKIE_SECURE),
+    };
+    res.clearCookie(names.access, opts);
+    res.clearCookie(names.refresh, opts);
+    res.clearCookie(names.csrf, opts);
   }
 }
