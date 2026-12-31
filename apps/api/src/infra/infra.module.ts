@@ -61,9 +61,22 @@ export class RedisService implements OnModuleDestroy {
     if (parsed.protocol !== 'redis:' && parsed.protocol !== 'rediss:') {
       throw new Error('Invalid REDIS_URL protocol: expected redis:// or rediss://');
     }
-    this.client = new Redis(rawUrl, {
+    // Upstash TCP endpoints require TLS (rediss://); prevent ECONNRESET if single-s redis:// is supplied
+    const isUpstash = parsed.hostname.endsWith('.upstash.io');
+    const useTls = parsed.protocol === 'rediss:' || isUpstash;
+    if (isUpstash && parsed.protocol === 'redis:') {
+      parsed.protocol = 'rediss:';
+    }
+    this.client = new Redis(parsed.toString(), {
       maxRetriesPerRequest: 2,
       lazyConnect: true,
+      enableReadyCheck: true,
+      keepAlive: 10000,
+      ...(useTls ? { tls: { servername: parsed.hostname } } : {}),
+    });
+    // Prevent unhandled 'error' events (e.g., Upstash idle ECONNRESET) from crashing the API process
+    this.client.on('error', (err) => {
+      appConfig.logger.warn({ err: err.message }, 'Redis client transient error');
     });
   }
 
