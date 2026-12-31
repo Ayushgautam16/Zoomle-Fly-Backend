@@ -76,6 +76,20 @@ const APPROVED_DEMO_PERSONAS = [
   { key: 'private_profile', email: 'priya.demo@zoomlefly.local', label: 'Priya Joshi', roleTag: 'Private Profile' },
 ] as const;
 
+export function isDemoAutoLoginAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.APP_ENV === 'production') return false;
+  if (env.DEMO_AUTO_LOGIN_ENABLED !== 'true') return false;
+  if (env.APP_ENV === 'staging') {
+    // Explicitly isolated staging allows NODE_ENV=production containers while production APP_ENV always fails closed
+    return env.STAGING_DEMO_ISOLATION_CONFIRMED !== 'false';
+  }
+  if (env.APP_ENV === 'local') {
+    return env.NODE_ENV !== 'production';
+  }
+  // Unknown / unset APP_ENV always fails closed
+  return false;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -198,12 +212,8 @@ export class AuthService {
   }
 
   private assertDemoAutoLoginEnabled(): void {
-    // STRICTLY UAT/LOCAL ONLY — fails closed in production or when env flag is not explicitly true
-    if (
-      process.env.NODE_ENV === 'production' ||
-      process.env.APP_ENV === 'production' ||
-      process.env.DEMO_AUTO_LOGIN_ENABLED !== 'true'
-    ) {
+    // STRICTLY UAT/LOCAL/ISOLATED-STAGING ONLY — fails closed in production or unknown environments
+    if (!isDemoAutoLoginAllowed(process.env)) {
       throw new ForbiddenException({
         code: ErrorCode.FORBIDDEN,
         message: 'Demo auto-login is disabled in this environment',
