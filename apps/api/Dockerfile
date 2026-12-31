@@ -16,7 +16,7 @@ RUN pnpm install --frozen-lockfile || pnpm install
 FROM deps AS build
 COPY packages/ packages/
 COPY apps/api/ apps/api/
-RUN pnpm --filter @zoomle/database build && pnpm --filter @zoomle/api... build
+RUN pnpm --filter @zoomle/api... build
 
 FROM node:22-alpine AS runner
 RUN addgroup -S zoomle && adduser -S zoomle -G zoomle
