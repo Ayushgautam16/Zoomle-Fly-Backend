@@ -51,7 +51,17 @@ export class RedisService implements OnModuleDestroy {
   readonly client: Redis;
 
   constructor(@Inject(AppConfigService) appConfig: AppConfigService) {
-    this.client = new Redis(appConfig.config.REDIS_URL, {
+    const rawUrl = appConfig.config.REDIS_URL.trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new Error('Invalid REDIS_URL format: expected redis:// or rediss:// connection URL (no redis-cli prefix or quotes)');
+    }
+    if (parsed.protocol !== 'redis:' && parsed.protocol !== 'rediss:') {
+      throw new Error('Invalid REDIS_URL protocol: expected redis:// or rediss://');
+    }
+    this.client = new Redis(rawUrl, {
       maxRetriesPerRequest: 2,
       lazyConnect: true,
     });
