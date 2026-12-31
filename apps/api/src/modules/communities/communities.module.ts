@@ -105,7 +105,29 @@ export class CommunitiesController {
     const myMembership = await this.prisma.client.communityMember.findUnique({
       where: { communityId_userId: { communityId: id, userId: user.userId } },
     });
-    return { data: { ...community, myMembership } };
+    let members: Array<{ userId: string; role: string; status: string; handle: string; displayName: string }> = [];
+    if (myMembership && myMembership.status === 'active' && ['owner', 'moderator'].includes(myMembership.role)) {
+      const mRows = await this.prisma.client.communityMember.findMany({
+        where: { communityId: id },
+        orderBy: { joinedAt: 'desc' },
+        take: 60,
+      });
+      const profiles = mRows.length
+        ? await this.prisma.client.userProfile.findMany({
+            where: { userId: { in: mRows.map((m) => m.userId) } },
+            select: { userId: true, handle: true, displayName: true },
+          })
+        : [];
+      const pMap = new Map(profiles.map((p) => [p.userId, p]));
+      members = mRows.map((m) => ({
+        userId: m.userId,
+        role: m.role,
+        status: m.status,
+        handle: pMap.get(m.userId)?.handle ?? 'member',
+        displayName: pMap.get(m.userId)?.displayName ?? 'Zoomlefly Member',
+      }));
+    }
+    return { data: { ...community, myMembership, members } };
   }
 
   @Patch(':id')
