@@ -12,15 +12,19 @@ services:
     envVars:
       - key: PORT
         value: "4000"
-      # Explicitly staging (matches packages/config enum: local|staging|production) so UAT demo allowlist works while production fails closed
+      # Explicitly isolated staging allows NODE_ENV=production container while APP_ENV=production always fails closed
       - key: NODE_ENV
-        value: staging
+        value: production
       - key: APP_ENV
         value: staging
+      - key: STAGING_DEMO_ISOLATION_CONFIRMED
+        value: "true"
       - key: DEMO_AUTO_LOGIN_ENABLED
         value: "true"
       - key: DEMO_AUTO_LOGIN_EMAIL
         value: aarav.demo@zoomlefly.local
+      - key: API_BASE_URL
+        sync: false
       - key: COOKIE_SECURE
         value: "true"
       # Cross-site HTTPS cookies required when *.pages.dev talks to *.onrender.com (still CSRF + strict CORS protected)

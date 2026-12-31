@@ -69,11 +69,22 @@ describe('UAT Demo Session & Security Isolation Regression', () => {
     await request(app.getHttpServer()).get('/api/v1/auth/demo-personas').expect(403);
 
     process.env.DEMO_AUTO_LOGIN_ENABLED = 'true';
+    process.env.APP_ENV = 'staging';
+    process.env.NODE_ENV = 'production';
+    process.env.STAGING_DEMO_ISOLATION_CONFIRMED = 'true';
+    const stagingRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/demo-session')
+      .send({ personaKey: 'aarav' })
+      .expect(200);
+    expect(stagingRes.body.data.user.role).toBe('standard_user');
+
     process.env.APP_ENV = 'production';
+    process.env.NODE_ENV = 'production';
     await request(app.getHttpServer()).post('/api/v1/auth/demo-session').send({ personaKey: 'aarav' }).expect(403);
 
     // Restore for subsequent tests
     process.env.APP_ENV = 'local';
+    process.env.NODE_ENV = 'test';
     process.env.DEMO_AUTO_LOGIN_ENABLED = 'true';
   });
 });
