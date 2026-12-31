@@ -56,10 +56,10 @@ export class HealthController {
       throw new ServiceUnavailableException({
         code: ErrorCode.SERVICE_UNAVAILABLE,
         message: 'One or more dependencies are unavailable',
-        dependencies: {
-          postgres: postgresOk ? 'up' : `down:${pgReason ?? 'unknown'}`,
-          redis: redisOk ? 'up' : `down:${redisReason ?? 'unknown'}`,
-        },
+        details: [
+          { field: 'postgres', issue: postgresOk ? 'up' : `down:${pgReason ?? 'unknown'}` },
+          { field: 'redis', issue: redisOk ? 'up' : `down:${redisReason ?? 'unknown'}` },
+        ],
       });
     }
     return {
