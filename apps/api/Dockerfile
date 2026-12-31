@@ -26,4 +26,4 @@ COPY --from=build --chown=zoomle:zoomle /app /app
 USER zoomle
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://localhost:4000/api/v1/health/live || exit 1
-CMD ["node", "apps/api/dist/main.js"]
+CMD ["node", "--max-old-space-size=320", "apps/api/dist/main.js"]
