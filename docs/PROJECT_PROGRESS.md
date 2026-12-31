@@ -1,12 +1,12 @@
 # Zoomle Fly — Project Progress Tracker
 
-**Last Updated**: 2026-12-31 *(v1.4 — Dependency Remediation, 182 Live APIs, OpenNext Worker & Emulator Visual Pass)*  
+**Last Updated**: 2026-12-31 *(v1.5 — WebSocket P0 Fix, All 6 Missing Mobile API Surfaces, Live Socket.IO & Stitch 130/130)*  
 **Workspace**: `/Users/ayush/Documents/Zoomlefly` *(Master Spec notes `~/Documents/Zoomle-Fly`)*  
 **Governing Scope**: Revised ₹3,80,000 Quotation (`10 Dec 2026`, ~187 requirement points, 80–110 days) *(Original PDFs missing from `~/Downloads/`; derived from preserved `docs/reference/` & Phase 1 docs)*  
-**Current Weighted Progress** *(see root `FRESH_COMPLETION_AUDIT_V1_4.md` for full 12-domain table)*:
-- **Implemented Completion**: **`73.72%`** *(was `70.52%` in v1.3, `67.4%` in v1.2)*
-- **Verified Functional Completion**: **`63.76%`** *(was `57.91%` in v1.3, `56.3%` in v1.2)*
-- **Automated Tests Passing**: **`46/46`** (`13/13` BE unit incl. `182/182` OpenAPI parity + `10/10` BE integration + `11/11` E2E + `6/6` Web + `6/6` Mobile) · **Expo Doctor `20/20`** · **Mobile HIGH CVEs: `0`**
+**Current Weighted Progress** *(see root `FRESH_COMPLETION_AUDIT_V1_5.md` for full 12-domain table)*:
+- **Implemented Completion**: **`76.86%`** *(was `73.72%` in v1.4, `70.52%` in v1.3, `67.4%` in v1.2)*
+- **Verified Functional Completion**: **`68.04%`** *(was `63.76%` in v1.4, `57.91%` in v1.3, `56.3%` in v1.2)*
+- **Verification**: **`46/46`** automated tests + **Socket.IO `13.42ms` live** + **Advertiser 12-step QA** + **Admin TOTP CDP QA** · **Expo Doctor `20/20`** · **Mobile HIGH CVEs: `0`**
 
 ---
 
