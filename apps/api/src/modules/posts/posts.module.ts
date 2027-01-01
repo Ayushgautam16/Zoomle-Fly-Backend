@@ -271,7 +271,7 @@ export class PostsService {
           select: {
             id: true,
             status: true,
-            profile: { select: { handle: true, displayName: true } },
+            profile: { select: { handle: true, displayName: true, avatarAssetId: true } },
             privacySettings: { select: { isPrivate: true } },
           },
         },
@@ -385,6 +385,8 @@ export class PostsService {
         });
       }
     });
+    await this.invalidateUserFeedCache(userId);
+    if (post.authorId !== userId) await this.invalidateUserFeedCache(post.authorId);
     return { liked: true, postId };
   }
 
@@ -398,6 +400,7 @@ export class PostsService {
         await tx.$executeRaw`UPDATE posts SET likes_count = GREATEST(0, likes_count - 1) WHERE id = ${postId}::uuid`;
       }
     });
+    await this.invalidateUserFeedCache(userId);
     return { liked: false, postId };
   }
 
@@ -447,6 +450,7 @@ export class PostsService {
       });
       await tx.$executeRaw`UPDATE posts SET reposts_count = GREATEST(0, reposts_count - 1) WHERE id = ${postId}::uuid`;
     });
+    await this.invalidateUserFeedCache(userId);
     return { reposted: false, postId };
   }
 
@@ -456,6 +460,7 @@ export class PostsService {
       where: { id: postId },
       data: { sharesCount: { increment: 1 } },
     });
+    await this.invalidateUserFeedCache(userId);
     return { shared: true, postId };
   }
 
@@ -471,7 +476,7 @@ export class PostsService {
       },
       orderBy: [{ createdAt: 'asc' }],
       include: {
-        author: { select: { id: true, profile: { select: { handle: true, displayName: true } } } },
+        author: { select: { id: true, profile: { select: { handle: true, displayName: true, avatarAssetId: true } } } },
       },
     });
     return rows.map((c) => ({
@@ -482,6 +487,7 @@ export class PostsService {
       authorId: c.authorId,
       authorHandle: c.author.profile?.handle ?? 'user',
       authorDisplayName: c.author.profile?.displayName ?? 'User',
+      authorAvatarUrl: c.author.profile?.avatarAssetId ? `/api/v1/media/${c.author.profile.avatarAssetId}` : null,
       createdAt: c.createdAt,
     }));
   }
@@ -506,7 +512,7 @@ export class PostsService {
           body: input.body,
         },
         include: {
-          author: { select: { id: true, profile: { select: { handle: true, displayName: true } } } },
+          author: { select: { id: true, profile: { select: { handle: true, displayName: true, avatarAssetId: true } } } },
         },
       });
       await tx.post.update({ where: { id: postId }, data: { commentsCount: { increment: 1 } } });
@@ -534,6 +540,7 @@ export class PostsService {
       return created;
     });
 
+    await this.invalidateUserFeedCache(userId);
     return {
       id: comment.id,
       postId: comment.postId,
@@ -542,6 +549,7 @@ export class PostsService {
       authorId: comment.authorId,
       authorHandle: comment.author.profile?.handle ?? 'user',
       authorDisplayName: comment.author.profile?.displayName ?? 'User',
+      authorAvatarUrl: comment.author.profile?.avatarAssetId ? `/api/v1/media/${comment.author.profile.avatarAssetId}` : null,
       createdAt: comment.createdAt,
     };
   }
@@ -581,6 +589,7 @@ export class PostsService {
       });
       await tx.$executeRaw`UPDATE posts SET comments_count = GREATEST(0, comments_count - 1) WHERE id = ${existing.postId}::uuid`;
     });
+    await this.invalidateUserFeedCache(userId);
     return { deleted: true, id: commentId };
   }
 

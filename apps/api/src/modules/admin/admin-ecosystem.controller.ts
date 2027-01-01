@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   NotFoundException,
@@ -151,14 +152,39 @@ export class AdminEcosystemController {
     return { data: updated };
   }
 
+  @Delete('videos/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async deleteVideo(
+    @Param('id') id: string,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
+    }
+    const existing = await this.prisma.client.video.findUnique({ where: { id }, select: { id: true, title: true } });
+    if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
+    await this.prisma.client.video.delete({ where: { id } });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.video.deleted',
+      targetType: 'video',
+      targetId: id,
+      metadata: { title: existing.title },
+      ipInet: req.ip,
+    });
+    return { data: { deleted: true, id } };
+  }
+
   @Get('stories')
   async listStories() {
     const rows = await this.prisma.client.story.findMany({
       orderBy: { createdAt: 'desc' },
-      take: 40,
+      take: 60,
       select: {
         id: true,
         authorId: true,
+        mediaAssetId: true,
         caption: true,
         visibility: true,
         viewsCount: true,
@@ -166,7 +192,57 @@ export class AdminEcosystemController {
         createdAt: true,
       },
     });
-    return { data: rows };
+    const authorIds = Array.from(new Set(rows.map((r) => r.authorId)));
+    const profiles = authorIds.length
+      ? await this.prisma.client.userProfile.findMany({
+          where: { userId: { in: authorIds } },
+          select: { userId: true, handle: true, displayName: true },
+        })
+      : [];
+    const pMap = new Map(profiles.map((p) => [p.userId, p]));
+    return {
+      data: rows.map((s) => ({
+        ...s,
+        authorHandle: pMap.get(s.authorId)?.handle ?? 'user',
+        authorDisplayName: pMap.get(s.authorId)?.displayName ?? 'User',
+        mediaUrl: s.mediaAssetId ? `/api/v1/media/${s.mediaAssetId}` : null,
+      })),
+    };
+  }
+
+  @Delete('stories/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async deleteStory(
+    @Param('id') id: string,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid story ID' });
+    const existing = await this.prisma.client.story.findUnique({ where: { id }, select: { id: true } });
+    if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Story not found' });
+    await this.prisma.client.story.delete({ where: { id } });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.story.deleted',
+      targetType: 'story',
+      targetId: id,
+      metadata: {},
+      ipInet: req.ip,
+    });
+    return { data: { deleted: true, id } };
+  }
+
+  @Get('messages/overview')
+  @AdminRoles('super_admin', 'moderator', 'support_agent')
+  async messagesOverview() {
+    // Privacy-preserving aggregates (never expose raw DM message bodies in admin overview)
+    const [conversationsCount, lockedCount, messagesCount, notificationsCount] = await Promise.all([
+      this.prisma.client.conversation.count(),
+      this.prisma.client.conversation.count({ where: { isLocked: true } }),
+      this.prisma.client.message.count(),
+      this.prisma.client.notification.count(),
+    ]);
+    return { data: { conversationsCount, lockedCount, messagesCount, notificationsCount } };
   }
 
   @Get('comments')
@@ -205,6 +281,30 @@ export class AdminEcosystemController {
       },
     });
     return { data: rows };
+  }
+
+  @Patch('communities/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async updateCommunity(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(z.object({ name: z.string().trim().min(2).max(120).optional(), visibility: z.enum(['public', 'private']).optional(), status: z.enum(['active', 'suspended']).optional() })))
+    body: { name?: string; visibility?: 'public' | 'private'; status?: 'active' | 'suspended' },
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid community ID' });
+    const updated = await this.prisma.client.community.update({ where: { id }, data: body });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.community.updated', targetType: 'community', targetId: id, metadata: body, ipInet: req.ip });
+    return { data: updated };
+  }
+
+  @Delete('communities/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async deleteCommunity(@Param('id') id: string, @CurrentUser() actor: NonNullable<RequestWithContext['user']>, @Req() req: RequestWithContext) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid community ID' });
+    await this.prisma.client.community.delete({ where: { id } });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.community.deleted', targetType: 'community', targetId: id, metadata: {}, ipInet: req.ip });
+    return { data: { deleted: true, id } };
   }
 
   @Get('courses')
@@ -252,6 +352,30 @@ export class AdminEcosystemController {
       ipInet: req.ip,
     });
     return { data: course };
+  }
+
+  @Patch('courses/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async updateCourse(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(z.object({ title: z.string().trim().min(3).max(160).optional(), category: z.string().trim().min(2).max(40).optional(), isPremium: z.boolean().optional(), status: z.enum(['draft', 'published', 'archived']).optional() })))
+    body: { title?: string; category?: string; isPremium?: boolean; status?: string },
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid course ID' });
+    const updated = await this.prisma.client.course.update({ where: { id }, data: body });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.course.updated', targetType: 'course', targetId: id, metadata: body, ipInet: req.ip });
+    return { data: updated };
+  }
+
+  @Delete('courses/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async deleteCourse(@Param('id') id: string, @CurrentUser() actor: NonNullable<RequestWithContext['user']>, @Req() req: RequestWithContext) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid course ID' });
+    await this.prisma.client.course.delete({ where: { id } });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.course.deleted', targetType: 'course', targetId: id, metadata: {}, ipInet: req.ip });
+    return { data: { deleted: true, id } };
   }
 
   @Get('events')
@@ -322,6 +446,30 @@ export class AdminEcosystemController {
     return { data: ev };
   }
 
+  @Patch('events/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async updateEvent(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(z.object({ title: z.string().trim().min(3).max(160).optional(), venue: z.string().trim().min(2).max(200).optional(), capacity: z.number().int().min(1).max(100_000).optional(), status: z.enum(['draft', 'published', 'cancelled']).optional() })))
+    body: { title?: string; venue?: string; capacity?: number; status?: string },
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid event ID' });
+    const updated = await this.prisma.client.event.update({ where: { id }, data: body });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.event.updated', targetType: 'event', targetId: id, metadata: body, ipInet: req.ip });
+    return { data: updated };
+  }
+
+  @Delete('events/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async deleteEvent(@Param('id') id: string, @CurrentUser() actor: NonNullable<RequestWithContext['user']>, @Req() req: RequestWithContext) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid event ID' });
+    await this.prisma.client.event.delete({ where: { id } });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.event.deleted', targetType: 'event', targetId: id, metadata: {}, ipInet: req.ip });
+    return { data: { deleted: true, id } };
+  }
+
   @Get('challenges/overview')
   async listChallengesOverview() {
     const [rows, totalAttempts] = await Promise.all([
@@ -341,6 +489,30 @@ export class AdminEcosystemController {
       this.prisma.client.challengeAttempt.count(),
     ]);
     return { data: { challenges: rows, totalAttempts } };
+  }
+
+  @Patch('challenges/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async updateChallenge(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(z.object({ title: z.string().trim().min(2).max(160).optional(), status: z.enum(['draft', 'published', 'archived']).optional() })))
+    body: { title?: string; status?: string },
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid challenge ID' });
+    const updated = await this.prisma.client.challenge.update({ where: { id }, data: body });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.challenge.updated', targetType: 'challenge', targetId: id, metadata: body, ipInet: req.ip });
+    return { data: updated };
+  }
+
+  @Delete('challenges/:id')
+  @AdminRoles('super_admin', 'moderator')
+  async deleteChallenge(@Param('id') id: string, @CurrentUser() actor: NonNullable<RequestWithContext['user']>, @Req() req: RequestWithContext) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid challenge ID' });
+    await this.prisma.client.challenge.delete({ where: { id } });
+    await this.audit.record({ actorUserId: actor.userId, action: 'admin.challenge.deleted', targetType: 'challenge', targetId: id, metadata: {}, ipInet: req.ip });
+    return { data: { deleted: true, id } };
   }
 
   @Get('ai/overview')

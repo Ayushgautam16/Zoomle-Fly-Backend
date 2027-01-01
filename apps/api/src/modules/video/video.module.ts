@@ -222,28 +222,75 @@ export class VideoController {
   }
 
   @Get('videos/:id')
-  async getVideo(@Param('id') id: string) {
+  async getVideo(@CurrentUser() user: NonNullable<RequestWithContext['user']>, @Param('id') id: string) {
     if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
-    const video = await this.prisma.client.video.findUnique({
-      where: { id },
-      include: { channel: { select: { id: true, handle: true, name: true } } },
-    });
+    const [video, liked] = await Promise.all([
+      this.prisma.client.video.findUnique({
+        where: { id },
+        include: { channel: { select: { id: true, handle: true, name: true } } },
+      }),
+      this.prisma.client.videoLike.findUnique({ where: { videoId_userId: { videoId: id, userId: user.userId } } }),
+    ]);
     if (!video || video.status !== 'published') {
       throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
     }
     return {
       data: {
         ...video,
+        likedByMe: Boolean(liked),
         mediaUrl: video.mediaAssetId ? `/api/v1/media/${video.mediaAssetId}` : null,
       },
     };
+  }
+
+  @Post('videos/:id/like')
+  @HttpCode(HttpStatus.OK)
+  async likeVideo(@CurrentUser() user: NonNullable<RequestWithContext['user']>, @Param('id') id: string) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
+    const video = await this.prisma.client.video.findUnique({ where: { id }, select: { id: true, status: true } });
+    if (!video || video.status !== 'published') {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
+    }
+    await this.prisma.client.$transaction(async (tx) => {
+      const existing = await tx.videoLike.findUnique({ where: { videoId_userId: { videoId: id, userId: user.userId } } });
+      if (existing) return;
+      await tx.videoLike.create({ data: { videoId: id, userId: user.userId } });
+      await tx.video.update({ where: { id }, data: { likesCount: { increment: 1 } } });
+    });
+    return { data: { liked: true, videoId: id } };
+  }
+
+  @Delete('videos/:id/like')
+  async unlikeVideo(@CurrentUser() user: NonNullable<RequestWithContext['user']>, @Param('id') id: string) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
+    await this.prisma.client.$transaction(async (tx) => {
+      const del = await tx.videoLike.deleteMany({ where: { videoId: id, userId: user.userId } });
+      if (del.count === 1) {
+        await tx.$executeRaw`UPDATE videos SET likes_count = GREATEST(0, likes_count - 1) WHERE id = ${id}::uuid`;
+      }
+    });
+    return { data: { liked: false, videoId: id } };
+  }
+
+  @Delete('videos/:id')
+  async deleteVideo(@CurrentUser() user: NonNullable<RequestWithContext['user']>, @Param('id') id: string) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
+    const video = await this.prisma.client.video.findUnique({ where: { id }, select: { id: true, authorId: true, status: true } });
+    if (!video || video.status === 'removed') {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
+    }
+    if (video.authorId !== user.userId) {
+      throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'You can only delete your own videos or reels' });
+    }
+    await this.prisma.client.video.update({ where: { id }, data: { status: 'removed' } });
+    return { data: { deleted: true, id } };
   }
 
   @Get('reels')
   async listReels(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
     const [reels, adFree, admobSetting] = await Promise.all([
       this.prisma.client.video.findMany({
-        where: { kind: 'reel', status: 'published' },
+        where: { kind: 'reel', status: 'published', processingStatus: 'ready', mediaAssetId: { not: null } },
         orderBy: { createdAt: 'desc' },
         take: 40,
         include: { channel: { select: { id: true, handle: true, name: true } } },
@@ -260,18 +307,29 @@ export class VideoController {
       reelsInterstitialSeconds?: number;
     };
     const authorIds = Array.from(new Set(reels.map((r) => r.authorId)));
-    const profiles = authorIds.length
-      ? await this.prisma.client.userProfile.findMany({
-          where: { userId: { in: authorIds } },
-          select: { userId: true, handle: true, displayName: true, avatarAssetId: true },
-        })
-      : [];
+    const reelIds = reels.map((r) => r.id);
+    const [profiles, myLikes] = await Promise.all([
+      authorIds.length
+        ? this.prisma.client.userProfile.findMany({
+            where: { userId: { in: authorIds } },
+            select: { userId: true, handle: true, displayName: true, avatarAssetId: true },
+          })
+        : Promise.resolve([]),
+      reelIds.length
+        ? this.prisma.client.videoLike.findMany({
+            where: { userId: user.userId, videoId: { in: reelIds } },
+            select: { videoId: true },
+          })
+        : Promise.resolve([]),
+    ]);
     const profileMap = new Map(profiles.map((p) => [p.userId, p]));
+    const likedSet = new Set(myLikes.map((l) => l.videoId));
     return {
       data: reels.map((r) => {
         const author = profileMap.get(r.authorId);
         return {
           ...r,
+          likedByMe: likedSet.has(r.id),
           authorHandle: author?.handle ?? r.channel?.handle ?? 'zoomle_user',
           authorDisplayName: author?.displayName ?? r.channel?.name ?? 'Zoomle Member',
           authorAvatarUrl: author?.avatarAssetId ? `/api/v1/media/${author.avatarAssetId}` : null,

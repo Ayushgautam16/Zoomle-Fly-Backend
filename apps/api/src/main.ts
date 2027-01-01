@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { loadConfig } from '@zoomle/config';
 import { createLogger } from '@zoomle/logger';
 import cookieParser from 'cookie-parser';
+import { json } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { correlationIdMiddleware } from './common/correlation.middleware.js';
@@ -35,6 +36,8 @@ async function bootstrap() {
     }),
   );
   app.use(cookieParser());
+  // Allow base64 image/short-video direct uploads (matches media.module.ts 14 MB Zod limit)
+  app.use(json({ limit: '15mb' }));
   app.use(correlationIdMiddleware);
   app.useGlobalFilters(new GlobalExceptionFilter(logger));
 
@@ -42,7 +45,14 @@ async function bootstrap() {
     origin: config.corsOriginList,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'Idempotency-Key', 'X-Correlation-Id'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-CSRF-Token',
+      'X-Chat-Unlock-Token',
+      'Idempotency-Key',
+      'X-Correlation-Id',
+    ],
   });
 
   app.enableShutdownHooks();

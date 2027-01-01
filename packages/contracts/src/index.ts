@@ -193,7 +193,7 @@ export const reviewReportSchema = z.object({
 });
 
 export const cursorQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().uuid().optional(),
 });
 
@@ -268,7 +268,7 @@ export const updateUserStatusSchema = z.object({
 export const adminPostsQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   status: z.enum(['published', 'restricted', 'removed']).optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().uuid().optional(),
 });
 

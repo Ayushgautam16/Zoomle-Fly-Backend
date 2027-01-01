@@ -34,6 +34,7 @@ import {
   type ResetPasswordInput,
 } from '@zoomle/contracts';
 import type { Response } from 'express';
+import { generateOpaqueToken } from '@zoomle/security';
 import {
   CurrentUser,
   Public,
@@ -117,9 +118,11 @@ export class AuthController {
   async meCustomer(
     @CurrentUser() user: NonNullable<RequestWithContext['user']>,
     @Req() req: RequestWithContext,
+    @Res({ passthrough: true }) res: Response,
   ) {
     const data = await this.authService.getSessionIdentity(user.userId, 'customer');
-    return { data, meta: { correlationId: req.correlationId ?? '' } };
+    const csrfToken = this.ensureCsrfToken(req, res, 'customer');
+    return { data: { ...data, ...(csrfToken ? { csrfToken } : {}) }, meta: { correlationId: req.correlationId ?? '' } };
   }
 
   @Post('auth/refresh')
@@ -271,9 +274,11 @@ export class AuthController {
   async meAdmin(
     @CurrentUser() user: NonNullable<RequestWithContext['user']>,
     @Req() req: RequestWithContext,
+    @Res({ passthrough: true }) res: Response,
   ) {
     const data = await this.authService.getSessionIdentity(user.userId, 'admin', user.mfaVerified);
-    return { data, meta: { correlationId: req.correlationId ?? '' } };
+    const csrfToken = this.ensureCsrfToken(req, res, 'admin');
+    return { data: { ...data, ...(csrfToken ? { csrfToken } : {}) }, meta: { correlationId: req.correlationId ?? '' } };
   }
 
   @Post('admin/auth/refresh')
@@ -401,9 +406,11 @@ export class AuthController {
   async meAdvertiser(
     @CurrentUser() user: NonNullable<RequestWithContext['user']>,
     @Req() req: RequestWithContext,
+    @Res({ passthrough: true }) res: Response,
   ) {
     const data = await this.authService.getSessionIdentity(user.userId, 'advertiser');
-    return { data, meta: { correlationId: req.correlationId ?? '' } };
+    const csrfToken = this.ensureCsrfToken(req, res, 'advertiser');
+    return { data: { ...data, ...(csrfToken ? { csrfToken } : {}) }, meta: { correlationId: req.correlationId ?? '' } };
   }
 
   @Post('advertiser/auth/refresh')
@@ -446,6 +453,28 @@ export class AuthController {
   ) {
     await this.authService.logoutSession(user.sessionId);
     this.clearSessionCookies(res, 'advertiser');
+  }
+
+  private ensureCsrfToken(req: RequestWithContext, res: Response, realm: AuthRealm): string | undefined {
+    // Only emit CSRF mirror token for cookie-authenticated sessions (fixes cross-site page reload 403 CSRF_INVALID)
+    if (req.header('authorization')?.startsWith('Bearer ')) return undefined;
+    const cookies = (req as RequestWithContext & { cookies?: Record<string, string> }).cookies ?? {};
+    const names = REALM_COOKIE_NAMES[realm];
+    const existing = cookies[names.csrf];
+    if (existing) return existing;
+    if (!cookies[names.access]) return undefined;
+    const fresh = generateOpaqueToken(24);
+    const secure = Boolean(this.appConfig.config.COOKIE_SECURE);
+    const sameSite = this.appConfig.config.COOKIE_SAMESITE;
+    res.cookie(names.csrf, fresh, {
+      httpOnly: false,
+      sameSite,
+      secure,
+      ...(sameSite === 'none' && secure ? { partitioned: true } : {}),
+      maxAge: 30 * 86_400_000,
+      path: '/',
+    });
+    return fresh;
   }
 
   private setSessionCookies(res: Response, realm: AuthRealm, session: IssuedSessionResult): void {

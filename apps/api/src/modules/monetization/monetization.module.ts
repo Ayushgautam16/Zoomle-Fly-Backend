@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -394,6 +395,23 @@ export class MonetizationController {
     return { data: updated };
   }
 
+  @Delete('advertiser/campaigns/:id')
+  @Realms('advertiser')
+  @HttpCode(HttpStatus.OK)
+  async deleteOwnCampaign(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid campaign ID' });
+    const adv = await this.prisma.client.advertiserAccount.findUnique({ where: { userId: user.userId } });
+    if (!adv) throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Advertiser account required' });
+    const existing = await this.prisma.client.adCampaign.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Campaign not found' });
+    if (existing.advertiserId !== adv.id) throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Cross-advertiser access denied' });
+    await this.prisma.client.adCampaign.delete({ where: { id } });
+    return { data: { deleted: true, id } };
+  }
+
   @Get('advertiser/campaigns/:id/analytics')
   @Realms('advertiser')
   async ownCampaignAnalytics(
@@ -782,6 +800,67 @@ export class MonetizationController {
       ipInet: req.ip,
     });
     return { data: updated };
+  }
+
+  @Patch('admin/campaigns/:id')
+  @Realms('admin')
+  @RequireMfa()
+  @AdminRoles('super_admin', 'moderator')
+  async adminEditCampaign(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updateCampaignSchema.extend({ status: z.enum(['draft', 'submitted', 'approved', 'active', 'paused', 'rejected', 'completed']).optional() })))
+    body: z.infer<typeof updateCampaignSchema> & { status?: string },
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid campaign ID' });
+    const existing = await this.prisma.client.adCampaign.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Campaign not found' });
+    const updated = await this.prisma.client.adCampaign.update({
+      where: { id },
+      data: {
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.placement !== undefined ? { placement: body.placement } : {}),
+        ...(body.countryCode !== undefined ? { countryCode: body.countryCode } : {}),
+        ...(body.category !== undefined ? { category: body.category } : {}),
+        ...(body.targetUrl !== undefined ? { targetUrl: body.targetUrl } : {}),
+        ...(body.status !== undefined ? { status: body.status } : {}),
+      },
+    });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.campaign.updated',
+      targetType: 'ad_campaign',
+      targetId: id,
+      metadata: { fields: Object.keys(body) },
+      ipInet: req.ip,
+    });
+    return { data: updated };
+  }
+
+  @Delete('admin/campaigns/:id')
+  @Realms('admin')
+  @RequireMfa()
+  @AdminRoles('super_admin', 'moderator')
+  async adminDeleteCampaign(
+    @Param('id') id: string,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid campaign ID' });
+    const existing = await this.prisma.client.adCampaign.findUnique({ where: { id }, select: { id: true, title: true } });
+    if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Campaign not found' });
+    await this.prisma.client.adCampaign.delete({ where: { id } });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.campaign.deleted',
+      targetType: 'ad_campaign',
+      targetId: id,
+      metadata: { title: existing.title },
+      ipInet: req.ip,
+    });
+    return { data: { deleted: true, id } };
   }
 
   @Get('admin/finance/summary')

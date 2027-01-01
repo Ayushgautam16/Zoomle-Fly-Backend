@@ -39,6 +39,7 @@ model User {
   mediaAssets       MediaAsset[]
   posts             Post[]
   postLikes         PostLike[]
+  videoLikes        VideoLike[]
   postComments      PostComment[]
   notificationsRecv Notification[]       @relation("NotificationRecipient")
   notificationsAct  Notification[]       @relation("NotificationActor")
@@ -463,10 +464,24 @@ model Video {
 
   channel      Channel?            @relation(fields: [channelId], references: [id], onDelete: SetNull)
   watchHistory VideoWatchHistory[]
+  likes        VideoLike[]
 
   @@index([kind, status, createdAt(sort: Desc)])
   @@index([channelId])
   @@map("videos")
+}
+
+model VideoLike {
+  videoId   String   @map("video_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([videoId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("video_likes")
 }
 
 model VideoWatchHistory {

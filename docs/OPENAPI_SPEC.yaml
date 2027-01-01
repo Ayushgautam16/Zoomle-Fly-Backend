@@ -1114,7 +1114,7 @@ paths:
           description: Video metadata and HLS URL
   /videos/{videoId}/like:
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Videos & Channels]
       summary: Like video or reel
       parameters:
@@ -1128,7 +1128,7 @@ paths:
         "200":
           description: Liked
     delete:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Videos & Channels]
       summary: Unlike video or reel
       parameters:
@@ -1976,6 +1976,40 @@ paths:
         "401":
           $ref: "#/components/responses/ErrorResponse"
   /admin/posts/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Soft-delete post and decrement author post count"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Edit post caption or visibility"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     get:
       tags: [Super Admin]
       x-implementation-status: implemented
@@ -2161,6 +2195,23 @@ paths:
         "401":
           $ref: "#/components/responses/ErrorResponse"
   /advertiser/campaigns/{id}:
+    delete:
+      tags: [Advertising]
+      x-implementation-status: implemented
+      summary: "Delete own ad campaign (owner-scoped)"
+      security:
+        - AdvertiserCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
     patch:
       tags: [Custom Ads & Advertiser]
       x-implementation-status: implemented
@@ -2869,6 +2920,292 @@ paths:
       responses:
         "200":
           description: Marked read
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/campaigns/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Delete ad campaign and record audit log"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Edit ad campaign metadata and status"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/challenges/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Delete challenge/quiz and record audit log"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Edit challenge/quiz title or status"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/communities/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Delete community and record audit log"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Edit community name, visibility or status"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/courses/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Delete LMS course and record audit log"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Edit LMS course title, category, tier or status"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/events/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Delete event and record audit log"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Edit event title, venue, capacity or status"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/stories/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Delete active story and record audit log"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/users/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Soft-delete user account and revoke sessions"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Edit user profile fields, language or status"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/videos/{id}:
+    delete:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Delete video or reel and record audit log"
+      security:
+        - AdminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/messages/overview:
+    get:
+      tags: [Super Admin]
+      x-implementation-status: implemented
+      summary: "Privacy-safe messaging & notification aggregate counts"
+      security:
+        - AdminCookieAuth: []
+      responses:
+        "200":
+          description: Operation succeeded
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /videos/{id}:
+    delete:
+      tags: [Video]
+      x-implementation-status: implemented
+      summary: "Soft-delete own video or reel"
+      security:
+        - CustomerBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Operation succeeded
         "401":
           $ref: "#/components/responses/ErrorResponse"
 
