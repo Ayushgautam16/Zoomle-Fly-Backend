@@ -320,10 +320,13 @@ export class AuthController {
     const verified = await this.authService.verifyAdminMfa(user.userId, user.sessionId, body.code, {
       ip: req.ip,
     });
+    const secure = Boolean(this.appConfig.config.COOKIE_SECURE);
+    const sameSite = this.appConfig.config.COOKIE_SAMESITE;
     res.cookie(REALM_COOKIE_NAMES.admin.access, verified.accessToken, {
       httpOnly: true,
-      sameSite: this.appConfig.config.COOKIE_SAMESITE,
-      secure: Boolean(this.appConfig.config.COOKIE_SECURE),
+      sameSite,
+      secure,
+      ...(sameSite === 'none' && secure ? { partitioned: true } : {}),
       maxAge: verified.expiresInSeconds * 1000,
       path: '/',
     });
@@ -449,10 +452,12 @@ export class AuthController {
     const names = REALM_COOKIE_NAMES[realm];
     const secure = Boolean(this.appConfig.config.COOKIE_SECURE);
     const sameSite = this.appConfig.config.COOKIE_SAMESITE;
+    const partitionedOpt = sameSite === 'none' && secure ? { partitioned: true } : {};
     res.cookie(names.access, session.accessToken, {
       httpOnly: true,
       sameSite,
       secure,
+      ...partitionedOpt,
       maxAge: session.expiresInSeconds * 1000,
       path: '/',
     });
@@ -460,6 +465,7 @@ export class AuthController {
       httpOnly: true,
       sameSite,
       secure,
+      ...partitionedOpt,
       maxAge: 30 * 86_400_000,
       path: '/',
     });
@@ -467,6 +473,7 @@ export class AuthController {
       httpOnly: false,
       sameSite,
       secure,
+      ...partitionedOpt,
       maxAge: 30 * 86_400_000,
       path: '/',
     });
@@ -474,10 +481,13 @@ export class AuthController {
 
   private clearSessionCookies(res: Response, realm: AuthRealm): void {
     const names = REALM_COOKIE_NAMES[realm];
+    const secure = Boolean(this.appConfig.config.COOKIE_SECURE);
+    const sameSite = this.appConfig.config.COOKIE_SAMESITE;
     const opts = {
       path: '/',
-      sameSite: this.appConfig.config.COOKIE_SAMESITE,
-      secure: Boolean(this.appConfig.config.COOKIE_SECURE),
+      sameSite,
+      secure,
+      ...(sameSite === 'none' && secure ? { partitioned: true } : {}),
     };
     res.clearCookie(names.access, opts);
     res.clearCookie(names.refresh, opts);
