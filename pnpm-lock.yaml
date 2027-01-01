@@ -236,6 +236,9 @@ importers:
       '@zoomle/logger':
         specifier: workspace:*
         version: link:../../packages/logger
+      '@zoomle/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       '@zoomle/security':
         specifier: workspace:*
         version: link:../../packages/security
@@ -294,6 +297,9 @@ importers:
       '@zoomle/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@zoomle/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@zoomle/logger':
         specifier: workspace:*
         version: link:../../packages/logger

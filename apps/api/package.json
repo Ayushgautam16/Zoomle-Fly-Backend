@@ -23,6 +23,7 @@
     "@zoomle/contracts": "workspace:*",
     "@zoomle/database": "workspace:*",
     "@zoomle/logger": "workspace:*",
+    "@zoomle/providers": "workspace:*",
     "@zoomle/security": "workspace:*",
     "cookie-parser": "^1.4.7",
     "helmet": "^8.1.0",

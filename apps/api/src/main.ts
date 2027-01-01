@@ -16,6 +16,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
     bodyParser: false,
+    rawBody: true,
   });
 
   // Trust first proxy hop so req.ip reflects real client IP for throttling & audit logs

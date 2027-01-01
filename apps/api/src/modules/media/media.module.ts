@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Headers,
@@ -197,16 +198,52 @@ export class MediaService {
 
     const ext = asset.mimeType.split('/')[1] ?? 'bin';
     const filePath = path.join(this.storageDir, `${asset.id}.${ext}`);
-    const stat = await fs.stat(filePath);
+    let size = asset.byteSize;
+    try {
+      const stat = await fs.stat(filePath);
+      size = stat.size;
+    } catch {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Media file missing on storage' });
+    }
     return {
       mode: 'local' as const,
       mimeType: asset.mimeType,
       bucket: asset.bucket,
       objectKey: asset.objectKey,
       filePath,
-      size: stat.size,
+      size,
       visibility: asset.visibility,
     };
+  }
+
+  async deleteMedia(ownerUserId: string, mediaId: string) {
+    if (!UUID_REGEX.test(mediaId)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid media ID' });
+    }
+    const asset = await this.prisma.client.mediaAsset.findUnique({ where: { id: mediaId } });
+    if (!asset || asset.status === 'removed') {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Media asset not found' });
+    }
+    if (asset.ownerUserId !== ownerUserId) {
+      throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Cannot delete another user media' });
+    }
+    const [postRefs, storyRefs, videoRefs, avatarRefs] = await Promise.all([
+      this.prisma.client.postMedia.count({ where: { mediaAssetId: mediaId } }),
+      this.prisma.client.story.count({ where: { mediaAssetId: mediaId } }),
+      this.prisma.client.video.count({ where: { mediaAssetId: mediaId, status: { not: 'removed' } } }),
+      this.prisma.client.userProfile.count({ where: { avatarAssetId: mediaId } }),
+    ]);
+    if (postRefs + storyRefs + videoRefs + avatarRefs > 0) {
+      throw new BadRequestException({
+        code: ErrorCode.CONFLICT,
+        message: 'Media asset is still referenced by active content',
+      });
+    }
+    await this.prisma.client.mediaAsset.update({
+      where: { id: mediaId },
+      data: { status: 'removed' },
+    });
+    return { deleted: true, id: mediaId };
   }
 }
 
@@ -225,6 +262,15 @@ export class MediaController {
     @Body(new ZodValidationPipe(uploadMediaSchema)) body: UploadMediaInput,
   ) {
     return { data: await this.mediaService.uploadBase64(user.userId, body) };
+  }
+
+  @Delete(':id')
+  @Realms('customer')
+  async remove(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+  ) {
+    return { data: await this.mediaService.deleteMedia(user.userId, id) };
   }
 
   @Get(':id/status')

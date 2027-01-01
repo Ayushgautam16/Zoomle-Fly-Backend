@@ -63,8 +63,14 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     @Inject(AppConfigService) private readonly appConfig: AppConfigService,
   ) {}
 
-  handleConnection(client: AuthedSocket) {
+  async handleConnection(client: AuthedSocket) {
     try {
+      const origin = client.handshake.headers.origin;
+      if (origin && !this.appConfig.config.corsOriginList.includes(origin)) {
+        this.logger.warn(`WS rejected unauthorized origin=${origin}`);
+        client.disconnect(true);
+        return;
+      }
       const authToken =
         (client.handshake.auth?.token as string | undefined) ??
         (client.handshake.headers.authorization?.startsWith('Bearer ')
@@ -75,8 +81,29 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
         return;
       }
       const decoded = verifyAccessToken(authToken, 'customer', this.appConfig.jwtSecrets);
+      const [user, session] = await Promise.all([
+        this.prisma.client.user.findUnique({
+          where: { id: decoded.sub },
+          select: { id: true, status: true },
+        }),
+        this.prisma.client.userSession.findUnique({
+          where: { id: decoded.sid },
+          select: { id: true, userId: true, revokedAt: true, expiresAt: true },
+        }),
+      ]);
+      if (
+        !user ||
+        user.status !== 'active' ||
+        !session ||
+        session.userId !== user.id ||
+        session.revokedAt !== null ||
+        session.expiresAt <= new Date()
+      ) {
+        client.disconnect(true);
+        return;
+      }
       client.data.user = decoded;
-      void client.join(`user:${decoded.sub}`);
+      await client.join(`user:${decoded.sub}`);
     } catch {
       client.disconnect(true);
     }
@@ -179,5 +206,49 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
       locked: conv.isLocked,
     });
     return { ok: true, deduplicated: false, message: msg };
+  }
+
+  @SubscribeMessage('typing')
+  async onTyping(
+    @ConnectedSocket() client: AuthedSocket,
+    @MessageBody() payload: { conversationId?: string; isTyping?: boolean },
+  ) {
+    const user = client.data.user;
+    if (!user || !payload?.conversationId) return { ok: false };
+    if (!client.rooms.has(`conv:${payload.conversationId}`)) return { ok: false };
+    client.to(`conv:${payload.conversationId}`).emit('typing_status', {
+      conversationId: payload.conversationId,
+      userId: user.sub,
+      isTyping: Boolean(payload.isTyping),
+    });
+    return { ok: true };
+  }
+
+  @SubscribeMessage('mark_read')
+  async onMarkRead(
+    @ConnectedSocket() client: AuthedSocket,
+    @MessageBody() payload: { conversationId?: string },
+  ) {
+    const user = client.data.user;
+    if (!user || !payload?.conversationId) return { ok: false };
+    if (!client.rooms.has(`conv:${payload.conversationId}`)) return { ok: false };
+    const now = new Date();
+    const res = await this.prisma.client.message.updateMany({
+      where: {
+        conversationId: payload.conversationId,
+        senderId: { not: user.sub },
+        readAt: null,
+      },
+      data: { readAt: now },
+    });
+    if (res.count > 0) {
+      this.server.to(`conv:${payload.conversationId}`).emit('messages_read', {
+        conversationId: payload.conversationId,
+        readBy: user.sub,
+        readAt: now.toISOString(),
+        count: res.count,
+      });
+    }
+    return { ok: true, updated: res.count };
   }
 }

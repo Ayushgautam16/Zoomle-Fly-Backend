@@ -561,7 +561,7 @@ paths:
 
   /payments/webhooks/{gateway}:
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [Payments & Subscriptions]
       security: []
       summary: Gateway webhook receiver (razorpay, cashfree, esewa, khalti)
@@ -2417,6 +2417,29 @@ paths:
       x-implementation-status: implemented
       summary: "GET media id (synced from NestJS controller)"
       security: []
+    delete:
+      tags: [Media]
+      x-implementation-status: implemented
+      summary: "DELETE unreferenced media asset owned by caller"
+      responses:
+        "200":
+          description: Media asset marked removed
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      x-implementation-status: implemented
+      summary: "GET unread notification counter"
+      responses:
+        "200":
+          description: Unread notification count
+  /notifications/{id}:
+    delete:
+      tags: [Notifications]
+      x-implementation-status: implemented
+      summary: "DELETE notification owned by caller"
+      responses:
+        "200":
+          description: Notification deleted
       parameters:
         - name: id
           in: path

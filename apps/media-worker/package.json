@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@zoomle/config": "workspace:*",
+    "@zoomle/database": "workspace:*",
     "@zoomle/logger": "workspace:*",
     "bullmq": "6.7.14",
     "ioredis": "6.1.1"

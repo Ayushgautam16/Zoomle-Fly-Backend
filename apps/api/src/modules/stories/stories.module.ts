@@ -200,7 +200,19 @@ export class StoriesController {
     if (story.authorId !== user.userId) {
       throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Cannot delete another user story' });
     }
-    await this.prisma.client.story.delete({ where: { id } });
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.story.delete({ where: { id } });
+      if (story.mediaAssetId) {
+        await tx.outboxEvent.create({
+          data: {
+            eventType: 'story.media_cleanup',
+            aggregateType: 'story',
+            aggregateId: id,
+            payload: { mediaAssetId: story.mediaAssetId },
+          },
+        });
+      }
+    });
     return { data: { deleted: true, id } };
   }
 }

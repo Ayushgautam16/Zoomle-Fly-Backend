@@ -5,6 +5,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Inject,
@@ -16,11 +17,19 @@ import {
   Put,
   Query,
   Req,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Prisma } from '@zoomle/database';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { ErrorCode } from '@zoomle/contracts';
+import {
+  assertMinorUnitAmount,
+  isGatewayAllowedForCurrency,
+  verifyPaymentWebhook,
+  type PaymentGateway,
+  type SupportedCurrency,
+} from '@zoomle/providers';
 import { AdminRoles, CurrentUser, Public, Realms, RequireMfa } from '../../common/auth.guards.js';
 import type { RequestWithContext } from '../../common/correlation.middleware.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
@@ -290,6 +299,122 @@ export class MonetizationController {
       take: 40,
     });
     return { data: rows };
+  }
+
+  @Post('payments/webhooks/:gateway')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async paymentWebhook(
+    @Param('gateway') gatewayRaw: string,
+    @Headers('x-webhook-signature') sigHeader: string | undefined,
+    @Headers('x-razorpay-signature') rzpSig: string | undefined,
+    @Req() req: RequestWithContext & { rawBody?: Buffer },
+    @Body() body: Record<string, unknown>,
+  ) {
+    const allowed: PaymentGateway[] = ['razorpay', 'cashfree', 'esewa', 'khalti'];
+    if (!allowed.includes(gatewayRaw as PaymentGateway)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Unsupported payment gateway' });
+    }
+    const gateway = gatewayRaw as PaymentGateway;
+    const rawBody: string | Buffer = req.rawBody ?? JSON.stringify(body ?? {});
+    const providedSig = sigHeader ?? rzpSig;
+    const check = verifyPaymentWebhook(gateway, rawBody, providedSig);
+    if (!check.configured) {
+      throw new ServiceUnavailableException({
+        code: ErrorCode.SERVICE_UNAVAILABLE,
+        message: `${gateway} webhook credentials are not configured in this environment.`,
+      });
+    }
+    if (!check.valid) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: 'Invalid webhook signature',
+      });
+    }
+
+    const webhookSchema = z.object({
+      orderId: z.string().uuid(),
+      providerTxnId: z.string().trim().min(4).max(160),
+      currency: z.enum(['INR', 'NPR']),
+      amountMinor: z.number().int().positive(),
+      event: z.enum(['payment.captured', 'payment.failed', 'payment.refunded']),
+    });
+    const parsed = webhookSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_ERROR,
+        message: 'Malformed webhook event payload',
+      });
+    }
+    const evt = parsed.data;
+    assertMinorUnitAmount(evt.amountMinor, 'amountMinor');
+    if (!isGatewayAllowedForCurrency(gateway, evt.currency as SupportedCurrency)) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_ERROR,
+        message: 'Gateway does not match transaction currency',
+      });
+    }
+
+    const result = await this.prisma.client.$transaction(async (tx) => {
+      const order = await tx.paymentOrder.findUnique({ where: { id: evt.orderId } });
+      if (!order) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Order not found' });
+      if (order.currency !== evt.currency || order.amountMinor !== evt.amountMinor || order.provider !== gateway) {
+        throw new BadRequestException({
+          code: ErrorCode.VALIDATION_ERROR,
+          message: 'Webhook amount, currency, or provider mismatch',
+        });
+      }
+
+      const existingTxn = await tx.financialTransaction.findUnique({
+        where: { providerTxnId: evt.providerTxnId },
+      });
+      if (existingTxn) {
+        return { deduplicated: true, orderId: order.id, status: order.status };
+      }
+
+      if (evt.event === 'payment.failed') {
+        await tx.paymentOrder.update({ where: { id: order.id }, data: { status: 'failed' } });
+        return { deduplicated: false, orderId: order.id, status: 'failed' };
+      }
+
+      const entryType = evt.event === 'payment.refunded' ? 'refund' : 'credit';
+      const nextStatus = evt.event === 'payment.refunded' ? 'refunded' : 'paid';
+
+      await tx.financialTransaction.create({
+        data: {
+          orderId: order.id,
+          currency: order.currency,
+          amountMinor: order.amountMinor,
+          entryType,
+          providerTxnId: evt.providerTxnId,
+        },
+      });
+      await tx.paymentOrder.update({ where: { id: order.id }, data: { status: nextStatus } });
+
+      if (evt.event === 'payment.captured' && order.productType === 'subscription') {
+        const plan = await tx.subscriptionPlan.findUnique({ where: { code: order.productRef } });
+        const durationDays = plan?.billingCycle === 'yearly' ? 365 : 30;
+        const activeSub = await tx.subscriptionEntitlement.findFirst({
+          where: { userId: order.userId, status: 'active', expiresAt: { gt: new Date() } },
+          orderBy: { expiresAt: 'desc' },
+        });
+        const baseMs = activeSub ? activeSub.expiresAt.getTime() : Date.now();
+        await tx.subscriptionEntitlement.create({
+          data: {
+            userId: order.userId,
+            planCode: order.productRef,
+            provider: gateway,
+            providerPurchaseId: evt.providerTxnId,
+            status: 'active',
+            expiresAt: new Date(baseMs + durationDays * 86_400_000),
+          },
+        });
+      }
+
+      return { deduplicated: false, orderId: order.id, status: nextStatus };
+    });
+
+    return { data: result };
   }
 
   // --- Custom Advertiser Campaigns (Isolated Advertiser Realm) ---

@@ -1,13 +1,16 @@
 import {
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Inject,
   Module,
+  NotFoundException,
   Param,
   Post,
 } from '@nestjs/common';
+import { ErrorCode } from '@zoomle/contracts';
 import { CurrentUser, Realms } from '../../common/auth.guards.js';
 import type { RequestWithContext } from '../../common/correlation.middleware.js';
 import { PrismaService } from '../../infra/infra.module.js';
@@ -16,6 +19,14 @@ import { PrismaService } from '../../infra/infra.module.js';
 @Realms('customer')
 export class NotificationsController {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  @Get('unread-count')
+  async unreadCount(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
+    const count = await this.prisma.client.notification.count({
+      where: { recipientId: user.userId, readAt: null },
+    });
+    return { data: { unreadCount: count } };
+  }
 
   @Get()
   async list(@CurrentUser() user: NonNullable<RequestWithContext['user']>) {
@@ -73,6 +84,20 @@ export class NotificationsController {
       data: { readAt: new Date() },
     });
     return { data: { readAll: true } };
+  }
+
+  @Delete(':id')
+  async remove(
+    @CurrentUser() user: NonNullable<RequestWithContext['user']>,
+    @Param('id') id: string,
+  ) {
+    const res = await this.prisma.client.notification.deleteMany({
+      where: { id, recipientId: user.userId },
+    });
+    if (res.count === 0) {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Notification not found' });
+    }
+    return { data: { deleted: true, id } };
   }
 }
 
