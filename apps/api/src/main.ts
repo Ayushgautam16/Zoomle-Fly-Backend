@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { loadConfig } from '@zoomle/config';
 import { createLogger } from '@zoomle/logger';
 import cookieParser from 'cookie-parser';
-import { json } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { correlationIdMiddleware } from './common/correlation.middleware.js';
@@ -13,8 +13,9 @@ async function bootstrap() {
   const config = loadConfig();
   const logger = createLogger('zoomle-api', config.LOG_LEVEL);
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
+    bodyParser: false,
   });
 
   // Trust first proxy hop so req.ip reflects real client IP for throttling & audit logs
@@ -37,7 +38,9 @@ async function bootstrap() {
   );
   app.use(cookieParser());
   // Allow base64 image/short-video direct uploads (matches media.module.ts 14 MB Zod limit)
-  app.use(json({ limit: '15mb' }));
+  // Uses NestExpressApplication.useBodyParser instead of importing transitive 'express' directly (pnpm strict ESM)
+  app.useBodyParser('json', { limit: '15mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
   app.use(correlationIdMiddleware);
   app.useGlobalFilters(new GlobalExceptionFilter(logger));
 
