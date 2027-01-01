@@ -355,12 +355,27 @@ export class PostsService {
       throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'You can only delete your own posts' });
     }
 
+    const attachedMedia = await this.prisma.client.postMedia.findMany({
+      where: { postId },
+      select: { mediaAssetId: true },
+    });
+
     await this.prisma.client.$transaction(async (tx) => {
       await tx.post.update({
         where: { id: postId },
         data: { deletedAt: new Date(), status: 'removed' },
       });
       await tx.$executeRaw`UPDATE user_profiles SET posts_count = GREATEST(0, posts_count - 1) WHERE user_id = ${userId}::uuid`;
+      for (const m of attachedMedia) {
+        await tx.outboxEvent.create({
+          data: {
+            eventType: 'post.media_cleanup',
+            aggregateType: 'post',
+            aggregateId: postId,
+            payload: { mediaAssetId: m.mediaAssetId },
+          },
+        });
+      }
     });
     await this.invalidateUserFeedCache(userId);
     return { deleted: true, id: postId };
