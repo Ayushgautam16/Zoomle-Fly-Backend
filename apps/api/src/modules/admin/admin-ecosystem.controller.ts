@@ -162,9 +162,24 @@ export class AdminEcosystemController {
     if (!UUID_REGEX.test(id)) {
       throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
     }
-    const existing = await this.prisma.client.video.findUnique({ where: { id }, select: { id: true, title: true } });
+    const existing = await this.prisma.client.video.findUnique({
+      where: { id },
+      select: { id: true, title: true, mediaAssetId: true },
+    });
     if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
-    await this.prisma.client.video.delete({ where: { id } });
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.video.delete({ where: { id } });
+      if (existing.mediaAssetId) {
+        await tx.outboxEvent.create({
+          data: {
+            eventType: 'video.media_cleanup',
+            aggregateType: 'video',
+            aggregateId: id,
+            payload: { mediaAssetId: existing.mediaAssetId },
+          },
+        });
+      }
+    });
     await this.audit.record({
       actorUserId: actor.userId,
       action: 'admin.video.deleted',
@@ -218,9 +233,24 @@ export class AdminEcosystemController {
     @Req() req: RequestWithContext,
   ) {
     if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid story ID' });
-    const existing = await this.prisma.client.story.findUnique({ where: { id }, select: { id: true } });
+    const existing = await this.prisma.client.story.findUnique({
+      where: { id },
+      select: { id: true, mediaAssetId: true },
+    });
     if (!existing) throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Story not found' });
-    await this.prisma.client.story.delete({ where: { id } });
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.story.delete({ where: { id } });
+      if (existing.mediaAssetId) {
+        await tx.outboxEvent.create({
+          data: {
+            eventType: 'story.media_cleanup',
+            aggregateType: 'story',
+            aggregateId: id,
+            payload: { mediaAssetId: existing.mediaAssetId },
+          },
+        });
+      }
+    });
     await this.audit.record({
       actorUserId: actor.userId,
       action: 'admin.story.deleted',
@@ -650,6 +680,35 @@ export class AdminEcosystemController {
       take,
     });
     return { data: rows };
+  }
+
+  @Post('dlq/:id/retry')
+  @AdminRoles('super_admin')
+  async retryDlq(
+    @Param('id') id: string,
+    @CurrentUser() actor: NonNullable<RequestWithContext['user']>,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!UUID_REGEX.test(id)) {
+      throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid outbox event ID' });
+    }
+    const existing = await this.prisma.client.outboxEvent.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Outbox event not found' });
+    }
+    const updated = await this.prisma.client.outboxEvent.update({
+      where: { id },
+      data: { status: 'pending', attempts: 0, processedAt: null },
+    });
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: 'admin.dlq.retried',
+      targetType: 'outbox_event',
+      targetId: id,
+      metadata: { eventType: existing.eventType, previousStatus: existing.status, previousAttempts: existing.attempts },
+      ipInet: req.ip,
+    });
+    return { data: updated };
   }
 
   @Get('payments/ledgers')

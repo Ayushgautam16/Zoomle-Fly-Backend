@@ -275,14 +275,29 @@ export class VideoController {
   @Delete('videos/:id')
   async deleteVideo(@CurrentUser() user: NonNullable<RequestWithContext['user']>, @Param('id') id: string) {
     if (!UUID_REGEX.test(id)) throw new BadRequestException({ code: ErrorCode.VALIDATION_ERROR, message: 'Invalid video ID' });
-    const video = await this.prisma.client.video.findUnique({ where: { id }, select: { id: true, authorId: true, status: true } });
+    const video = await this.prisma.client.video.findUnique({
+      where: { id },
+      select: { id: true, authorId: true, status: true, mediaAssetId: true },
+    });
     if (!video || video.status === 'removed') {
       throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Video not found' });
     }
     if (video.authorId !== user.userId) {
       throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'You can only delete your own videos or reels' });
     }
-    await this.prisma.client.video.update({ where: { id }, data: { status: 'removed' } });
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.video.update({ where: { id }, data: { status: 'removed' } });
+      if (video.mediaAssetId) {
+        await tx.outboxEvent.create({
+          data: {
+            eventType: 'video.media_cleanup',
+            aggregateType: 'video',
+            aggregateId: id,
+            payload: { mediaAssetId: video.mediaAssetId },
+          },
+        });
+      }
+    });
     return { data: { deleted: true, id } };
   }
 

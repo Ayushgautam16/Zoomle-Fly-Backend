@@ -98,7 +98,7 @@ async function main() {
           await dlqQueue.add(
             ev.eventType,
             { outboxId: ev.id, error: err instanceof Error ? err.message : 'unknown_error' },
-            { jobId: `dlq:${ev.id}` },
+            { jobId: `dlq-${ev.id}` },
           );
           logger.error({ outboxId: ev.id, eventType: ev.eventType }, 'Outbox event moved to DLQ after max attempts');
         }
@@ -117,7 +117,7 @@ async function main() {
         take: 25,
       });
       for (const ev of pending) {
-        await outboxQueue.add(ev.eventType, { outboxId: ev.id }, { jobId: `outbox:${ev.id}` });
+        await outboxQueue.add(ev.eventType, { outboxId: ev.id }, { jobId: `outbox-${ev.id}` });
       }
     } catch (err) {
       logger.error({ err }, 'Outbox poll error');

@@ -2440,6 +2440,14 @@ paths:
       responses:
         "200":
           description: Notification deleted
+  /admin/dlq/{id}/retry:
+    post:
+      tags: [Admin]
+      x-implementation-status: implemented
+      summary: "Re-queue a failed outbox event back to pending (super_admin + MFA)"
+      responses:
+        "200":
+          description: Outbox event re-queued
       parameters:
         - name: id
           in: path
